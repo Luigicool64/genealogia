@@ -284,3 +284,130 @@
 .shared-branch-places small{color:#7a8778;font-size:10px}
 @media(max-width:760px){.branch-migration-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.branch-migration-heading{display:grid}}
 @media(max-width:420px){.branch-migration-grid{grid-template-columns:1fr}}
+
+
+/* ── Expérience visuelle : transitions, profondeur et accessibilité ── */
+:root{
+  --motion-fast:160ms;
+  --motion-base:240ms;
+  --motion-slow:420ms;
+  --ease-out:cubic-bezier(.2,.75,.25,1);
+  --focus-ring:0 0 0 3px rgba(104,139,96,.2);
+}
+html{scroll-behavior:smooth;scroll-padding-top:82px}
+body{
+  background:
+    radial-gradient(ellipse at 86% 4%,rgba(221,232,215,.34),transparent 34rem),
+    #f7f6f1;
+}
+button,a,input,textarea,select{ -webkit-tap-highlight-color:transparent }
+button{
+  transition:transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    opacity var(--motion-fast) ease;
+}
+button:focus-visible,a:focus-visible,input:focus-visible,
+textarea:focus-visible,select:focus-visible,summary:focus-visible{
+  outline:none;
+  box-shadow:var(--focus-ring);
+}
+button:disabled{cursor:not-allowed;opacity:.52;transform:none!important}
+.primary,.secondary,.danger-button{
+  border-radius:10px;
+}
+.primary{box-shadow:0 5px 13px rgba(67,100,66,.13)}
+.primary:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 9px 20px rgba(67,100,66,.2)}
+.secondary:hover:not(:disabled){transform:translateY(-1px);border-color:#9caf96;background:#f3f7f0}
+.danger-button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 6px 15px rgba(153,65,56,.12)}
+.nav-item,.tree-link{transition:background var(--motion-fast),color var(--motion-fast),transform var(--motion-fast)}
+.nav-item:hover,.tree-link:hover{transform:translateX(3px);background:#f3f6f0;color:#456348}
+.nav-item.active,.tree-link.selected{box-shadow:inset 3px 0 #668563}
+.sidebar{box-shadow:8px 0 28px rgba(43,58,43,.025)}
+.brand-mark{transition:transform var(--motion-slow) var(--ease-out),box-shadow var(--motion-base)}
+.brand:hover .brand-mark{transform:rotate(-7deg) scale(1.06);box-shadow:0 7px 16px rgba(63,91,63,.12)}
+.main{animation:page-enter var(--motion-slow) var(--ease-out) both}
+.hero{position:relative;overflow:hidden}
+.hero:after{
+  content:"";position:absolute;width:270px;height:270px;right:4%;top:-175px;
+  border:1px solid rgba(105,135,98,.12);border-radius:50%;pointer-events:none;
+  box-shadow:0 0 0 28px rgba(105,135,98,.035),0 0 0 58px rgba(105,135,98,.025);
+}
+.hero-art{transition:transform 700ms var(--ease-out)}
+.hero:hover .hero-art{transform:translateY(-5px) rotate(2deg)}
+.stat,.stat-card{
+  transition:transform var(--motion-base) var(--ease-out),box-shadow var(--motion-base),border-color var(--motion-fast);
+}
+.stat:hover,.stat-card:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(48,67,48,.075);border-color:#d6e0d1}
+.section-heading{gap:16px}
+.tree-person-card,.person-card,.source-item,.family-event-card,.archive-document-card,
+.anomaly-card,.insight-card,.branch-migration-grid article,.lineage-branch{
+  transition:transform var(--motion-base) var(--ease-out),box-shadow var(--motion-base),border-color var(--motion-fast);
+}
+.tree-person-card:hover,.person-card:hover{
+  transform:translateY(-4px);
+  box-shadow:0 13px 28px rgba(44,63,44,.1);
+  border-color:#cbd9c6;
+}
+.tree-person-card .person-avatar img,.person-avatar img,.detail-avatar img{
+  transition:transform 450ms var(--ease-out),filter 450ms;
+}
+.tree-person-card:hover .person-avatar img,.person-card:hover .person-avatar img{transform:scale(1.055)}
+.source-item:hover,.family-event-card:hover,.archive-document-card:hover,.lineage-branch:hover{
+  border-color:#d5dfd1;box-shadow:0 7px 19px rgba(44,63,44,.055)
+}
+.search input,.toolbar input, input,textarea,select{
+  transition:border-color var(--motion-fast),box-shadow var(--motion-fast),background-color var(--motion-fast);
+}
+input:focus,textarea:focus,select:focus{
+  border-color:#8ba583!important;
+  box-shadow:var(--focus-ring);
+}
+.modal-backdrop{animation:backdrop-in 180ms ease both;backdrop-filter:blur(4px)}
+.modal{animation:modal-in 300ms var(--ease-out) both;transform-origin:center}
+.modal-close{transition:transform var(--motion-fast),background var(--motion-fast)}
+.modal-close:hover{transform:rotate(90deg);background:#f0f3ed}
+.error-banner,.success-banner{animation:notice-in 260ms var(--ease-out) both}
+.people-grid,.tree-generations,.source-list,.family-events-list,.archive-documents-list{
+  animation:content-in 360ms var(--ease-out) both;
+}
+.people-grid>*{animation:card-in 360ms var(--ease-out) both}
+.people-grid>*:nth-child(2){animation-delay:35ms}
+.people-grid>*:nth-child(3){animation-delay:70ms}
+.people-grid>*:nth-child(4){animation-delay:105ms}
+.people-grid>*:nth-child(5){animation-delay:140ms}
+.people-grid>*:nth-child(6){animation-delay:175ms}
+.sibling-row,.surname-lineage-list button,.kinship-common>div{
+  transition:background var(--motion-fast),transform var(--motion-fast);
+}
+.sibling-row:hover,.surname-lineage-list button:hover{background:#f4f7f1;transform:translateX(3px)}
+.family-map-canvas,.family-map-place-list,.atlas-century-stats button{
+  transition:box-shadow var(--motion-base),border-color var(--motion-fast),transform var(--motion-base);
+}
+.atlas-century-stats button:hover{transform:translateY(-2px);border-color:#9caf96}
+@keyframes page-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes content-in{from{opacity:0}to{opacity:1}}
+@keyframes card-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@keyframes backdrop-in{from{opacity:0}to{opacity:1}}
+@keyframes modal-in{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes notice-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media(hover:none){
+  .tree-person-card:hover,.person-card:hover,.stat:hover,.stat-card:hover{transform:none;box-shadow:inherit}
+}
+@media(max-width:760px){
+  html{scroll-padding-top:65px}
+  .hero:after{right:-100px}
+  .heading-actions{gap:7px}
+  .heading-actions button,.heading-actions .secondary{min-height:40px}
+  .modal{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    scroll-behavior:auto!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+}
