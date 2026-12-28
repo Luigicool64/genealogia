@@ -20,6 +20,16 @@ function buildGenerations(people,relationships){
  const groups=new Map();people.forEach(p=>{const n=level.get(p.id);groups.set(n,[...(groups.get(n)||[]),p])});
  return [...groups.entries()].sort((a,b)=>a[0]-b[0]).map(([generation,members])=>({generation,members,parents,children}));
 }
+function parseCsvDocument(text){
+ const input=String(text||'').replace(/^\uFEFF/,'');const delimiter=(input.split(/\r?\n/,1)[0].match(/;/g)||[]).length>=(input.split(/\r?\n/,1)[0].match(/,/g)||[]).length?';':',';
+ const rows=[];let row=[],cell='',quoted=false;
+ for(let i=0;i<input.length;i++){const ch=input[i];if(quoted){if(ch==='"'&&input[i+1]==='"'){cell+='"';i++}else if(ch==='"')quoted=false;else cell+=ch}else if(ch==='"')quoted=true;else if(ch===delimiter){row.push(cell);cell=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&input[i+1]==='\n')i++;row.push(cell);if(row.some(value=>value.trim()))rows.push(row);row=[];cell=''}else cell+=ch}
+ row.push(cell);if(row.some(value=>value.trim()))rows.push(row);
+ if(rows.length<2)throw new Error('Le CSV doit contenir une ligne d’en-têtes et au moins une personne');
+ const headers=rows.shift().map(value=>value.trim());
+ return rows.map(values=>Object.fromEntries(headers.map((header,index)=>[header,String(values[index]??'').trim()])));
+}
+
 export default function App(){
  const [user,setUser]=useState(()=>{try{return JSON.parse(localStorage.getItem('genealogia_user'))}catch{return null}});
  const [trees,setTrees]=useState([]),[active,setActive]=useState(null),[people,setPeople]=useState([]),[relationships,setRelationships]=useState([]),[sources,setSources]=useState([]),[citations,setCitations]=useState([]),[anomalies,setAnomalies]=useState([]);
@@ -27,7 +37,7 @@ export default function App(){
  const [timelinePersonId,setTimelinePersonId]=useState('all'),[timelineType,setTimelineType]=useState('all'),[timelineCentury,setTimelineCentury]=useState('all');
  const [auth,setAuth]=useState({email:'',password:'',displayName:'',mode:'login'});
  const [treeName,setTreeName]=useState('Ma famille'),[person,setPerson]=useState(blankPerson),[editingPersonId,setEditingPersonId]=useState(null),[source,setSource]=useState(blankSource),[sourcePerson,setSourcePerson]=useState(null),[editingSourceId,setEditingSourceId]=useState(null);
- const [link,setLink]=useState({person_id:'',related_person_id:'',relationship_type:'parent',start_date:'',end_date:'',notes:''}),[gedcomSummary,setGedcomSummary]=useState(''),[jsonBackup,setJsonBackup]=useState(null),[jsonBackupPreview,setJsonBackupPreview]=useState(null);
+ const [link,setLink]=useState({person_id:'',related_person_id:'',relationship_type:'parent',start_date:'',end_date:'',notes:''}),[gedcomSummary,setGedcomSummary]=useState(''),[jsonBackup,setJsonBackup]=useState(null),[jsonBackupPreview,setJsonBackupPreview]=useState(null);,[csvImportRows,setCsvImportRows]=useState([]),[csvImportPreview,setCsvImportPreview]=useState(null);
  const [events,setEvents]=useState([]),[eventDraft,setEventDraft]=useState(blankEvent),[personHistory,setPersonHistory]=useState([]);
  const [familyEvents,setFamilyEvents]=useState([]),[familyDraft,setFamilyDraft]=useState(blankFamilyEvent),[familyPerson,setFamilyPerson]=useState(''),[familyRole,setFamilyRole]=useState('participant');
  const [archiveDocuments,setArchiveDocuments]=useState([]),[archiveDraft,setArchiveDraft]=useState(blankArchive),[citationDraft,setCitationDraft]=useState(blankCitation),[archivePreviews,setArchivePreviews]=useState({});
@@ -202,20 +212,61 @@ export default function App(){
  const atlasPlaceStats=new Set(atlasVisibleRecords.map(row=>atlasNormalize(row.place))).size;
  const atlasCenturyStats=atlasCenturies.map(century=>({century,count:atlasRecords.filter(row=>row.year&&Math.floor((row.year-1)/100)+1===century).length,places:new Set(atlasRecords.filter(row=>row.year&&Math.floor((row.year-1)/100)+1===century).map(row=>atlasNormalize(row.place))).size}));
  const exportPeopleCsv=()=>{
-  const headers=['Identifiant','Premier prénom','Deuxième prénom','Troisième prénom','Nom de naissance','Nom marital','Genre','Naissance','Lieu de naissance','Décès','Lieu de décès','Parents','Conjoints','Enfants','Biographie'];
+  const headers=['Identifiant','Premier prénom','Deuxième prénom','Troisième prénom','Nom de naissance','Nom marital','Genre','Naissance','Lieu de naissance','Décès','Lieu de décès','Parents','Conjoints','Enfants','Biographie','Identifiants parents','Identifiants conjoints'];
   const rows=[...people].sort((a,b)=>fullName(a).localeCompare(fullName(b),'fr',{sensitivity:'base'})).map(person=>{
    const namesFor=ids=>ids.map(id=>people.find(item=>item.id===id)).filter(Boolean).map(fullName).join(' | ');
    const parentIds=relationships.filter(link=>link.relationship_type==='parent'&&link.related_person_id===person.id).map(link=>link.person_id);
    const childIds=relationships.filter(link=>link.relationship_type==='parent'&&link.person_id===person.id).map(link=>link.related_person_id);
    const spouseIds=relationships.filter(link=>link.relationship_type==='spouse'&&(link.person_id===person.id||link.related_person_id===person.id)).map(link=>link.person_id===person.id?link.related_person_id:link.person_id);
-   return [person.id,person.first_name,person.second_name,person.third_name,person.last_name,person.marital_name,person.gender,person.birth_date,person.birth_place,person.death_date,person.death_place,namesFor(parentIds),namesFor([...new Set(spouseIds)]),namesFor(childIds),person.biography];
+   return [person.id,person.first_name,person.second_name,person.third_name,person.last_name,person.marital_name,person.gender,person.birth_date,person.birth_place,person.death_date,person.death_place,namesFor(parentIds),namesFor([...new Set(spouseIds)]),namesFor(childIds),person.biography,parentIds.join('|'),[...new Set(spouseIds)].join('|')];
   });
   const safe=value=>{let text=String(value??'');if(/^[\s]*[=+@\-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""').replace(/\r?\n/g,' ')+'"';};
   const csv=[headers,...rows].map(row=>row.map(safe).join(';')).join('\r\n');
   const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),anchor=document.createElement('a');
   anchor.href=url;anchor.download='genealogia-personnes-'+(active?.id||'arbre')+'.csv';document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
  };
- const exportAtlasCsv=()=>{
+ const selectPeopleCsv=async event=>{
+ const file=event.target.files?.[0];event.target.value='';if(!file||!active)return;
+ if(file.size>10*1024*1024){setError('Le fichier CSV dépasse 10 Mo');return}
+ try{
+  const parsed=parseCsvDocument(await file.text());
+  const normalize=value=>String(value??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr');
+  const get=(row,...keys)=>{for(const key of keys)if(row[key]!==undefined)return row[key];return ''};
+  const rows=parsed.map(row=>({
+   source_id:get(row,'Identifiant','ID','id'),
+   first_name:get(row,'Premier prénom','Prénom','first_name'),
+   second_name:get(row,'Deuxième prénom','second_name'),
+   third_name:get(row,'Troisième prénom','third_name'),
+   last_name:get(row,'Nom de naissance','Nom','last_name'),
+   marital_name:get(row,'Nom marital','marital_name'),
+   gender:(()=>{const v=normalize(get(row,'Genre','gender'));return ({homme:'male',masculin:'male',male:'male',femme:'female',feminin:'female',female:'female',autre:'other',other:'other'})[v]||'unknown'})(),
+   birth_date:get(row,'Naissance','Date de naissance','birth_date'),
+   birth_place:get(row,'Lieu de naissance','birth_place'),
+   death_date:get(row,'Décès','Date de décès','death_date'),
+   death_place:get(row,'Lieu de décès','death_place'),
+   biography:get(row,'Biographie','biography'),
+   parent_ids:get(row,'Identifiants parents','parent_ids').split('|').map(v=>v.trim()).filter(Boolean),
+   spouse_ids:get(row,'Identifiants conjoints','spouse_ids').split('|').map(v=>v.trim()).filter(Boolean)
+  }));
+  const existing=new Set(people.filter(p=>p.birth_date).map(p=>[p.first_name,p.second_name,p.third_name,p.last_name,p.birth_date].map(normalize).join('|')));
+  const seen=new Set();let duplicates=0,invalid=0;
+  rows.forEach(p=>{if(!p.first_name.trim()||!p.last_name.trim()){invalid++;return}const key=[p.first_name,p.second_name,p.third_name,p.last_name,p.birth_date].map(normalize).join('|');if(p.birth_date&&(existing.has(key)||seen.has(key)))duplicates++;if(p.birth_date)seen.add(key)});
+  setCsvImportRows(rows);
+  setCsvImportPreview({file:file.name,total:rows.length,duplicates,invalid});
+  setError('');
+ }catch(err){setCsvImportRows([]);setCsvImportPreview(null);setError(err.message||'Lecture du CSV impossible')}
+};
+const importPeopleCsv=async()=>{
+ if(!active||!csvImportRows.length)return;
+ if(!window.confirm('Importer '+csvImportRows.length+' ligne(s) dans cet arbre ? Les doublons avec date de naissance identique seront ignorés.'))return;
+ try{
+  setBusy(true);setError('');
+  const result=await api('/trees/'+active.id+'/people/import-csv',{method:'POST',body:JSON.stringify({people:csvImportRows})});
+  setGedcomSummary('Import CSV : '+result.created+' personne(s) créée(s), '+result.duplicates_skipped+' doublon(s) ignoré(s), '+result.relationships_created+' lien(s) créé(s), '+result.invalid_rows+' ligne(s) invalide(s).');
+  setCsvImportRows([]);setCsvImportPreview(null);await loadTree(active);
+ }catch(err){setError(err.message)}finally{setBusy(false)}
+};
+const exportAtlasCsv=()=>{
   const header=['Personne','Date','Type','Lieu','Latitude','Longitude'];
   const rows=atlasVisibleRecords.map(row=>{const person=people.find(item=>String(item.id)===String(row.person_id));const coords=placeCoordinates.find(item=>atlasNormalize(item.place_name)===atlasNormalize(row.place));return [person?fullName(person):'',row.date,row.kind,row.place,coords?.latitude??'',coords?.longitude??'']});
   const csv=[header,...rows].map(line=>line.map(value=>'"'+String(value??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
