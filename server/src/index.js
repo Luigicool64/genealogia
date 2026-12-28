@@ -573,6 +573,52 @@ app.delete('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
   if(!result.changes)return res.status(404).json({error:'Lieu introuvable'});
   res.json({message:'Lieu supprimé'});
 });
+app.post('/api/v1/trees/:treeId/historical-places/import-csv',auth,(req,res)=>{
+ const treeId=Number(req.params.treeId);
+ if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+ const rows=req.body?.places;
+ if(!Array.isArray(rows)||rows.length<1||rows.length>10000)return res.status(400).json({error:'Le fichier doit contenir entre 1 et 10 000 lieux'});
+ const normalize=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]/g,'');
+ const allowedTypes=new Set(['country','region','department','commune','parish','locality','other']);
+ const existing=db.prepare('SELECT id,place_name FROM historical_places WHERE tree_id=?').all(treeId);
+ const byName=new Map(existing.map(place=>[normalize(place.place_name),place.id]));
+ const pending=[],invalidIndexes=[];
+ rows.forEach((row,index)=>{
+  const name=String(row?.place_name||'').trim().slice(0,250);
+  if(!name){invalidIndexes.push(index+1);return}
+  const key=normalize(name);
+  if(byName.has(key)){pending.push({index,row,name,duplicateId:byName.get(key)});return}
+  const type=allowedTypes.has(row.place_type)?row.place_type:'commune';
+  const latitude=row.latitude===''||row.latitude===undefined||row.latitude===null?null:Number(row.latitude);
+  const longitude=row.longitude===''||row.longitude===undefined||row.longitude===null?null:Number(row.longitude);
+  if((latitude===null)!==(longitude===null)||(latitude!==null&&(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180))){invalidIndexes.push(index+1);return}
+  pending.push({index,row,name,key,type,latitude,longitude});
+  byName.set(key,null);
+ });
+ let created=0,duplicates=0,invalid=invalidIndexes.length,linkedParents=0;
+ const insertedByName=new Map();
+ db.exec('BEGIN');
+ try{
+  const insert=db.prepare('INSERT INTO historical_places(tree_id,place_name,place_type,country,alternate_names,valid_from,valid_to,notes,source_id,latitude,longitude) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+  for(const item of pending){
+   if(item.duplicateId){duplicates++;insertedByName.set(item.key,item.duplicateId);continue}
+   if(!item.key){invalid++;continue}
+   const row=item.row||{};
+   const sourceId=row.source_id?Number(row.source_id):null;
+   if(sourceId!==null&&(!Number.isSafeInteger(sourceId)||!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,treeId))){invalid++;continue}
+   const result=insert.run(treeId,item.name,item.type,String(row.country||'France').trim().slice(0,120),String(row.alternate_names||'').trim().slice(0,2000),String(row.valid_from||'').trim().slice(0,40)||null,String(row.valid_to||'').trim().slice(0,40)||null,String(row.notes||'').trim().slice(0,5000),sourceId,item.latitude,item.longitude);
+   insertedByName.set(item.key,Number(result.lastInsertRowid));created++;
+  }
+  const setParent=db.prepare('UPDATE historical_places SET parent_place_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tree_id=? AND parent_place_id IS NULL');
+  for(const item of pending){
+   const row=item.row||{},childId=insertedByName.get(item.key),parentName=normalize(row.parent_name);
+   const parentId=parentName?insertedByName.get(parentName)||byName.get(parentName):null;
+   if(childId&&parentId&&childId!==parentId&&setParent.run(parentId,childId,treeId).changes)linkedParents++;
+  }
+  db.exec('COMMIT');
+ }catch(error){db.exec('ROLLBACK');throw error}
+ res.status(201).json({created,duplicates_skipped:duplicates,invalid_rows:invalid,parents_linked:linkedParents,rows_received:rows.length});
+});
 app.get('/api/v1/trees/:treeId/historical-place-changes',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
