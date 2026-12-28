@@ -186,3 +186,11 @@ CREATE INDEX IF NOT EXISTS idx_person_change_history_person ON person_change_his
 `);
 
 export default db;
+
+
+// Disposition graphique personnalisée de chaque arbre, indépendante des liens de parenté.
+db.exec(`CREATE TABLE IF NOT EXISTS tree_layouts (
+  tree_id INTEGER PRIMARY KEY REFERENCES trees(id) ON DELETE CASCADE,
+  layout_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);`);
