@@ -23,7 +23,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
 const JWT_SECRET = process.env.JWT_SECRET || 'development-secret-change-me';
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
-app.use(express.json({ limit: '12mb' }));
+app.use(express.json({ limit: '60mb' }));
 app.use(morgan('dev'));
 
 const auth = (req,res,next) => {
@@ -491,6 +491,113 @@ app.get('/api/v1/trees/:treeId/json/export',auth,(req,res)=>{
   res.json(backup);
 });
 
+app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
+  const sourceTreeId=Number(req.params.treeId);
+  if(!Number.isSafeInteger(sourceTreeId)||!ownsTree(sourceTreeId,req.user.id))return res.status(404).json({error:'Arbre de destination introuvable'});
+  const backup=req.body?.backup;
+  if(!backup||backup.format!=='genealogia-backup'||backup.format_version!==1||!backup.data||typeof backup.data!=='object')
+    return res.status(400).json({error:'Fichier de sauvegarde Genealogia version 1 invalide'});
+  const data=backup.data;
+  const arrayKeys=['people','relationships','sources','media','person_events','family_events','family_event_people','archive_documents','source_citations','genealogy_anomaly_reviews','person_change_history','place_coordinates'];
+  for(const key of arrayKeys)if(data[key]!==undefined&&!Array.isArray(data[key]))return res.status(400).json({error:'Structure invalide pour '+key});
+  const list=key=>Array.isArray(data[key])?data[key]:[];
+  if(list('people').length>50000||list('archive_documents').length>2000)return res.status(413).json({error:'La sauvegarde dépasse les limites autorisées'});
+  const totalArchiveBytes=list('archive_documents').reduce((sum,doc)=>sum+(typeof doc.file_base64==='string'?Math.floor(doc.file_base64.length*3/4):0),0);
+  if(totalArchiveBytes>40*1024*1024)return res.status(413).json({error:'Les fichiers d’archives dépassent 40 Mo au total'});
+  const maps={people:new Map(),sources:new Map(),person_events:new Map(),family_events:new Map(),archive_documents:new Map()};
+  const createdFiles=[];
+  let restored={people:0,relationships:0,sources:0,person_events:0,family_events:0,archives:0,archives_skipped:0,citations:0};
+  const insert=(table,fields,values)=>db.prepare('INSERT INTO '+table+'('+fields.join(',')+') VALUES('+fields.map(()=>'?').join(',')+')').run(...values);
+  const mapped=(map,id)=>id===null||id===undefined?null:map.get(String(id))??null;
+  const idOf=result=>Number(result.lastInsertRowid);
+  const rows=list;
+  const put=(map,oldId,newId)=>{if(oldId!==undefined&&oldId!==null)map.set(String(oldId),newId)};
+  const sourceTree=backup.tree&&typeof backup.tree==='object'?backup.tree:{};
+  const treeName=String(sourceTree.name||'Arbre importé').trim().slice(0,120)||'Arbre importé';
+  try{
+    db.exec('BEGIN');
+    const treeResult=insert('trees',['owner_id','name','description','visibility'],[req.user.id,treeName+' (restauré)',String(sourceTree.description||''),'private']);
+    const newTreeId=idOf(treeResult);
+    for(const p of rows('people')){
+      if(!p||!String(p.first_name||'').trim()||!String(p.last_name||'').trim())throw new Error('Une personne de la sauvegarde ne possède pas de prénom ou de nom');
+      const result=insert('people',['tree_id','first_name','second_name','third_name','last_name','marital_name','birth_date','birth_place','death_date','death_place','gender','biography','photo_url','created_at','updated_at'],
+        [newTreeId,String(p.first_name).trim(),p.second_name||'',p.third_name||'',String(p.last_name).trim(),p.marital_name||'',p.birth_date||null,p.birth_place||null,p.death_date||null,p.death_place||null,['male','female','other','unknown'].includes(p.gender)?p.gender:'unknown',p.biography||'',p.photo_url||null,p.created_at||new Date().toISOString(),p.updated_at||new Date().toISOString()]);
+      put(maps.people,p.id,idOf(result));restored.people++;
+    }
+    for(const s of rows('sources')){
+      const result=insert('sources',['tree_id','person_id','title','source_type','repository','url','reference','notes','created_at','author','publication_title','publication_date','accessed_date','confidence'],
+        [newTreeId,mapped(maps.people,s.person_id),String(s.title||'Source importée'),s.source_type||'other',s.repository||null,s.url||null,s.reference||null,s.notes||'',s.created_at||new Date().toISOString(),s.author||null,s.publication_title||null,s.publication_date||null,s.accessed_date||null,s.confidence||'à vérifier']);
+      put(maps.sources,s.id,idOf(result));restored.sources++;
+    }
+    for(const p of rows('person_events')){
+      const personId=mapped(maps.people,p.person_id);if(!personId)continue;
+      const result=insert('person_events',['tree_id','person_id','event_type','event_date','event_place','description','created_at'],[newTreeId,personId,String(p.event_type||'autre'),p.event_date||null,p.event_place||null,p.description||'',p.created_at||new Date().toISOString()]);
+      put(maps.person_events,p.id,idOf(result));restored.person_events++;
+    }
+    for(const e of rows('family_events')){
+      const result=insert('family_events',['tree_id','event_type','event_date','event_place','description','source_id','created_at'],[newTreeId,String(e.event_type||'autre'),e.event_date||null,e.event_place||null,e.description||'',mapped(maps.sources,e.source_id),e.created_at||new Date().toISOString()]);
+      put(maps.family_events,e.id,idOf(result));restored.family_events++;
+    }
+    for(const rel of rows('relationships')){
+      const personId=mapped(maps.people,rel.person_id),relatedId=mapped(maps.people,rel.related_person_id);
+      if(!personId||!relatedId||personId===relatedId||!['parent','spouse'].includes(rel.relationship_type))continue;
+      insert('relationships',['tree_id','person_id','related_person_id','relationship_type','start_date','end_date','notes'],[newTreeId,personId,relatedId,rel.relationship_type,rel.start_date||null,rel.end_date||null,rel.notes||'']);restored.relationships++;
+    }
+    for(const ep of rows('family_event_people')){
+      const eventId=mapped(maps.family_events,ep.event_id),personId=mapped(maps.people,ep.person_id);
+      if(eventId&&personId)insert('family_event_people',['event_id','person_id','role'],[eventId,personId,ep.role||'participant']);
+    }
+    for(const media of rows('media')){
+      const personId=mapped(maps.people,media.person_id);
+      if(!media.title||!media.file_url)continue;
+      insert('media',['tree_id','person_id','title','media_type','file_url','description','created_at'],[newTreeId,personId,media.title,media.media_type||'document',media.file_url,media.description||'',media.created_at||new Date().toISOString()]);
+    }
+    for(const doc of rows('archive_documents')){
+      if(typeof doc.file_base64!=='string'){restored.archives_skipped++;continue}
+      const buffer=Buffer.from(doc.file_base64,'base64');
+      if(!buffer.length||buffer.length>ARCHIVE_MAX_BYTES||!Object.hasOwn(ARCHIVE_MIME_TYPES,doc.mime_type)||!archiveSignatureMatches(buffer,doc.mime_type)){restored.archives_skipped++;continue}
+      const personId=mapped(maps.people,doc.person_id),eventId=mapped(maps.family_events,doc.family_event_id),sourceId=mapped(maps.sources,doc.source_id);
+      if(!personId&&!eventId){restored.archives_skipped++;continue}
+      const extension=ARCHIVE_MIME_TYPES[doc.mime_type],storedName=randomUUID()+'.'+extension,filePath=path.join(archiveDir,storedName);
+      fs.writeFileSync(filePath,buffer,{flag:'wx'});createdFiles.push(filePath);
+      const originalName=path.basename(String(doc.original_name||'archive.'+extension)).replace(/[\r\n"]/g,'_').slice(0,180);
+      const result=insert('archive_documents',['tree_id','person_id','family_event_id','source_id','title','original_name','mime_type','stored_name','file_size','description','is_portrait','created_at'],
+        [newTreeId,personId,eventId,sourceId,String(doc.title||originalName),originalName,doc.mime_type,storedName,buffer.length,doc.description||'',doc.is_portrait?1:0,doc.created_at||new Date().toISOString()]);
+      put(maps.archive_documents,doc.id,idOf(result));restored.archives++;
+    }
+    for(const citation of rows('source_citations')){
+      const personId=mapped(maps.people,citation.person_id),sourceId=mapped(maps.sources,citation.source_id);
+      if(!personId||!sourceId||!citation.claim_label)continue;
+      const personEventId=mapped(maps.person_events,citation.person_event_id),familyEventId=mapped(maps.family_events,citation.family_event_id);
+      insert('source_citations',['tree_id','person_id','person_event_id','family_event_id','source_id','claim_label','claim_value','evidence_type','verification_status','notes','created_at','updated_at'],
+        [newTreeId,personId,personEventId,familyEventId,sourceId,citation.claim_label,citation.claim_value||'',['primaire','secondaire','indirecte'].includes(citation.evidence_type)?citation.evidence_type:'primaire',['à vérifier','corroborée','contradictoire','rejetée'].includes(citation.verification_status)?citation.verification_status:'à vérifier',citation.notes||'',citation.created_at||new Date().toISOString(),citation.updated_at||new Date().toISOString()]);
+      restored.citations++;
+    }
+    for(const review of rows('genealogy_anomaly_reviews')){
+      if(!review.fingerprint)continue;
+      insert('genealogy_anomaly_reviews',['tree_id','fingerprint','status','notes','updated_at'],[newTreeId,String(review.fingerprint),['open','resolved','dismissed'].includes(review.status)?review.status:'open',review.notes||'',review.updated_at||new Date().toISOString()]);
+    }
+    for(const history of rows('person_change_history')){
+      const personId=mapped(maps.people,history.person_id);if(!personId)continue;
+      insert('person_change_history',['tree_id','person_id','changed_by','changed_fields','before_data','after_data','created_at'],[newTreeId,personId,req.user.id,history.changed_fields||'',history.before_data||'{}',history.after_data||'{}',history.created_at||new Date().toISOString()]);
+    }
+    for(const place of rows('place_coordinates')){
+      if(!place.place_name||!Number.isFinite(Number(place.latitude))||!Number.isFinite(Number(place.longitude)))continue;
+      insert('place_coordinates',['tree_id','place_name','latitude','longitude','display_name','geocoding_source','updated_at'],[newTreeId,place.place_name,Number(place.latitude),Number(place.longitude),place.display_name||'',place.geocoding_source||'manual',place.updated_at||new Date().toISOString()]);
+    }
+    if(data.tree_layout?.layout_json){
+      insert('tree_layouts',['tree_id','layout_json','updated_at'],[newTreeId,data.tree_layout.layout_json,data.tree_layout.updated_at||new Date().toISOString()]);
+    }
+    db.exec('COMMIT');
+    res.status(201).json({message:'Restauration terminée',tree:db.prepare('SELECT * FROM trees WHERE id=?').get(newTreeId),restored});
+  }catch(error){
+    try{db.exec('ROLLBACK')}catch{}
+    for(const filePath of createdFiles){try{fs.unlinkSync(filePath)}catch{}}
+    console.error('Échec restauration JSON:',error);
+    res.status(400).json({error:error.message||'La restauration a échoué'});
+  }
+});
+
 app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
   const tree=db.prepare('SELECT * FROM trees WHERE id=?').get(req.params.treeId);
@@ -685,5 +792,5 @@ app.delete('/api/v1/trees/:treeId/archive-documents/:documentId',auth,(req,res)=
   try{fs.unlinkSync(path.join(archiveDir,doc.stored_name));}catch(error){if(error.code!=='ENOENT')throw error;}
   res.status(204).end();
 });
-app.use((err,_req,res,_next)=>{ console.error(err); res.status(500).json({error:'Erreur interne du serveur'}); });
+app.use((err,_req,res,_next)=>{ console.error(err); if(err?.type==='entity.too.large')return res.status(413).json({error:'Sauvegarde trop volumineuse (60 Mo maximum)'}); res.status(500).json({error:'Erreur interne du serveur'}); });
 app.listen(PORT,()=>console.log(`Genealogia API disponible sur http://localhost:${PORT}`));
