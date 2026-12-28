@@ -160,7 +160,7 @@ export default function App(){
   try{
    const parsed=parseCsvDocument(await file.text());
    const aliases={place_name:['Nom','Nom du lieu','Commune','Lieu','Place name','name'],place_type:['Type','Type de lieu','Place type'],country:['Pays','Country'],parent_name:['Parent','Lieu parent','Rattaché à','Département parent','Région parent','Parent place'],alternate_names:['Anciennes appellations','Variantes','Autres noms','Alternate names'],valid_from:['Valide depuis','Date début','Début','Valid from'],valid_to:['Valide jusqu’à','Date fin','Fin','Valid to'],latitude:['Latitude','Lat'],longitude:['Longitude','Lon','Long','Longitude'],notes:['Notes','Description'],source_id:['ID source','Source ID']};
-   const normalize=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]/g,'');
+   const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]/g,'');
    const mapping=Object.fromEntries(historicalCsvFields.map(([field])=>[field,parsed.headers.find(header=>aliases[field]?.some(alias=>normalize(alias)===normalize(header)))||'']));
    setHistoricalCsvRows(parsed.rows);setHistoricalCsvHeaders(parsed.headers);setHistoricalCsvMap(mapping);setHistoricalCsvFile(file.name);setError('');
   }catch(err){setHistoricalCsvRows([]);setHistoricalCsvHeaders([]);setHistoricalCsvMap({});setHistoricalCsvFile('');setError(err.message||'Lecture du CSV impossible')}
