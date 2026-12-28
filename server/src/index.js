@@ -578,7 +578,7 @@ app.post('/api/v1/trees/:treeId/historical-places/import-csv',auth,(req,res)=>{
  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
  const rows=req.body?.places;
  if(!Array.isArray(rows)||rows.length<1||rows.length>10000)return res.status(400).json({error:'Le fichier doit contenir entre 1 et 10 000 lieux'});
- const normalize=value=>String(value??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]/g,'');
+ const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]/g,'');
  const allowedTypes=new Set(['country','region','department','commune','parish','locality','other']);
  const existing=db.prepare('SELECT id,place_name FROM historical_places WHERE tree_id=?').all(treeId);
  const byName=new Map(existing.map(place=>[normalize(place.place_name),place.id]));
