@@ -718,6 +718,7 @@ app.get('/api/v1/trees/:treeId/json/export',auth,(req,res)=>{
       genealogy_anomaly_reviews:rows('genealogy_anomaly_reviews'),
       person_change_history:rows('person_change_history'),
       place_coordinates:rows('place_coordinates'),
+      historical_places:rows('historical_places'),
       tree_layout:db.prepare('SELECT layout_json,updated_at FROM tree_layouts WHERE tree_id=?').get(treeId)||null
     }
   };
@@ -735,15 +736,15 @@ app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
   if(!backup||backup.format!=='genealogia-backup'||backup.format_version!==1||!backup.data||typeof backup.data!=='object')
     return res.status(400).json({error:'Fichier de sauvegarde Genealogia version 1 invalide'});
   const data=backup.data;
-  const arrayKeys=['people','relationships','sources','media','person_events','family_events','family_event_people','archive_documents','source_citations','genealogy_anomaly_reviews','person_change_history','place_coordinates'];
+  const arrayKeys=['people','relationships','sources','media','person_events','family_events','family_event_people','archive_documents','source_citations','genealogy_anomaly_reviews','person_change_history','place_coordinates','historical_places'];
   for(const key of arrayKeys)if(data[key]!==undefined&&!Array.isArray(data[key]))return res.status(400).json({error:'Structure invalide pour '+key});
   const list=key=>Array.isArray(data[key])?data[key]:[];
   if(list('people').length>50000||list('archive_documents').length>2000)return res.status(413).json({error:'La sauvegarde dépasse les limites autorisées'});
   const totalArchiveBytes=list('archive_documents').reduce((sum,doc)=>sum+(typeof doc.file_base64==='string'?Math.floor(doc.file_base64.length*3/4):0),0);
   if(totalArchiveBytes>40*1024*1024)return res.status(413).json({error:'Les fichiers d’archives dépassent 40 Mo au total'});
-  const maps={people:new Map(),sources:new Map(),person_events:new Map(),family_events:new Map(),archive_documents:new Map()};
+  const maps={people:new Map(),sources:new Map(),person_events:new Map(),family_events:new Map(),archive_documents:new Map(),historical_places:new Map()};
   const createdFiles=[];
-  let restored={people:0,relationships:0,sources:0,person_events:0,family_events:0,archives:0,archives_skipped:0,citations:0};
+  let restored={people:0,relationships:0,sources:0,person_events:0,family_events:0,archives:0,archives_skipped:0,citations:0,historical_places:0};
   const insert=(table,fields,values)=>db.prepare('INSERT INTO '+table+'('+fields.join(',')+') VALUES('+fields.map(()=>'?').join(',')+')').run(...values);
   const mapped=(map,id)=>id===null||id===undefined?null:map.get(String(id))??null;
   const idOf=result=>Number(result.lastInsertRowid);
@@ -821,6 +822,13 @@ app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
     for(const place of rows('place_coordinates')){
       if(!place.place_name||!Number.isFinite(Number(place.latitude))||!Number.isFinite(Number(place.longitude)))continue;
       insert('place_coordinates',['tree_id','place_name','latitude','longitude','display_name','geocoding_source','updated_at'],[newTreeId,place.place_name,Number(place.latitude),Number(place.longitude),place.display_name||'',place.geocoding_source||'manual',place.updated_at||new Date().toISOString()]);
+    }
+    for(const place of rows('historical_places')){
+      if(!String(place.place_name||'').trim())continue;
+      const parentId=mapped(maps.historical_places,place.parent_place_id);
+      const result=insert('historical_places',['tree_id','place_name','place_type','country','parent_place_id','alternate_names','valid_from','valid_to','notes','source_id','created_at','updated_at'],
+        [newTreeId,String(place.place_name).trim(),['country','region','department','commune','parish','locality','other'].includes(place.place_type)?place.place_type:'commune',place.country||'',parentId,place.alternate_names||'',place.valid_from||null,place.valid_to||null,place.notes||'',mapped(maps.sources,place.source_id),place.created_at||new Date().toISOString(),place.updated_at||new Date().toISOString()]);
+      put(maps.historical_places,place.id,idOf(result));restored.historical_places++;
     }
     if(data.tree_layout?.layout_json){
       insert('tree_layouts',['tree_id','layout_json','updated_at'],[newTreeId,data.tree_layout.layout_json,data.tree_layout.updated_at||new Date().toISOString()]);
