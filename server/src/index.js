@@ -5,10 +5,16 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import db from './database.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
+const archiveDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data/uploads');
+fs.mkdirSync(archiveDir, { recursive: true });
 
 // Le bloc de configuration JWT doit rester sur plusieurs lignes (pas de \n littéraux).
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
@@ -17,7 +23,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
 const JWT_SECRET = process.env.JWT_SECRET || 'development-secret-change-me';
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '12mb' }));
 app.use(morgan('dev'));
 
 const auth = (req,res,next) => {
@@ -300,5 +306,75 @@ app.post('/api/v1/trees/:treeId/gedcom/import',auth,(req,res)=>{
   }catch(error){db.exec('ROLLBACK');throw error;}
 });
 
+
+const ARCHIVE_MAX_BYTES = 8 * 1024 * 1024;
+const ARCHIVE_MIME_TYPES = {
+  'application/pdf': 'pdf',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp'
+};
+const archiveSignatureMatches = (buffer,mime) => {
+  if(mime==='application/pdf')return buffer.subarray(0,5).toString()==='%PDF-';
+  if(mime==='image/jpeg')return buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff;
+  if(mime==='image/png')return buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+  if(mime==='image/webp')return buffer.length>=12&&buffer.subarray(0,4).toString()==='RIFF'&&buffer.subarray(8,12).toString()==='WEBP';
+  return false;
+};
+app.get('/api/v1/trees/:treeId/archive-documents',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const docs=db.prepare(`SELECT d.*,p.first_name,p.last_name,e.event_type,e.event_date,s.title AS source_title
+    FROM archive_documents d
+    LEFT JOIN people p ON p.id=d.person_id
+    LEFT JOIN family_events e ON e.id=d.family_event_id
+    LEFT JOIN sources s ON s.id=d.source_id
+    WHERE d.tree_id=? ORDER BY d.created_at DESC,d.id DESC`).all(req.params.treeId);
+  res.json(docs.map(({stored_name,...doc})=>({...doc,download_url:'/api/v1/trees/'+req.params.treeId+'/archive-documents/'+doc.id+'/file'})));
+});
+app.post('/api/v1/trees/:treeId/archive-documents',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const d=req.body||{};
+  if(!d.title?.trim())return res.status(400).json({error:'Le titre du document est obligatoire'});
+  if(!d.original_name||!d.mime_type||!d.data_base64)return res.status(400).json({error:'Le fichier est obligatoire'});
+  if(!Object.hasOwn(ARCHIVE_MIME_TYPES,d.mime_type))return res.status(400).json({error:'Format accepté : PDF, JPEG, PNG ou WEBP'});
+  const personId=d.person_id?Number(d.person_id):null,eventId=d.family_event_id?Number(d.family_event_id):null,sourceId=d.source_id?Number(d.source_id):null;
+  if(!personId&&!eventId)return res.status(400).json({error:'Associez le document à une personne ou à un événement familial'});
+  if(personId&&!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(personId,req.params.treeId))return res.status(400).json({error:'Personne inconnue dans cet arbre'});
+  if(eventId&&!db.prepare('SELECT id FROM family_events WHERE id=? AND tree_id=?').get(eventId,req.params.treeId))return res.status(400).json({error:'Événement familial inconnu dans cet arbre'});
+  if(sourceId&&!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,req.params.treeId))return res.status(400).json({error:'Source inconnue dans cet arbre'});
+  if(!/^[A-Za-z0-9+/]+={0,2}$/.test(d.data_base64))return res.status(400).json({error:'Contenu du fichier invalide'});
+  const buffer=Buffer.from(d.data_base64,'base64');
+  if(!buffer.length||buffer.length>ARCHIVE_MAX_BYTES)return res.status(413).json({error:'La taille maximale autorisée est de 8 Mo'});
+  if(!archiveSignatureMatches(buffer,d.mime_type))return res.status(400).json({error:'Le contenu du fichier ne correspond pas au format annoncé'});
+  const originalName=String(d.original_name).replace(/\\/g,'/').split('/').pop().replace(/[\r\n"]/g,'_').slice(0,180)||'document';
+  const storedName=randomUUID()+'.'+ARCHIVE_MIME_TYPES[d.mime_type];
+  const filePath=path.join(archiveDir,storedName);
+  fs.writeFileSync(filePath,buffer,{flag:'wx'});
+  try{
+    const result=db.prepare(`INSERT INTO archive_documents(tree_id,person_id,family_event_id,source_id,title,original_name,mime_type,stored_name,file_size,description)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`).run(req.params.treeId,personId,eventId,sourceId,d.title.trim(),originalName,d.mime_type,storedName,buffer.length,d.description||'');
+    const doc=db.prepare('SELECT id,tree_id,person_id,family_event_id,source_id,title,original_name,mime_type,file_size,description,created_at FROM archive_documents WHERE id=?').get(result.lastInsertRowid);
+    res.status(201).json({...doc,download_url:'/api/v1/trees/'+req.params.treeId+'/archive-documents/'+doc.id+'/file'});
+  }catch(error){fs.unlinkSync(filePath);throw error;}
+});
+app.get('/api/v1/trees/:treeId/archive-documents/:documentId/file',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const doc=db.prepare('SELECT * FROM archive_documents WHERE id=? AND tree_id=?').get(req.params.documentId,req.params.treeId);
+  if(!doc)return res.status(404).json({error:'Document introuvable'});
+  const filePath=path.join(archiveDir,doc.stored_name);
+  if(!fs.existsSync(filePath))return res.status(404).json({error:'Fichier d’archive manquant sur le serveur'});
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Content-Type',doc.mime_type);
+  res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(doc.original_name)}`);
+  res.sendFile(filePath);
+});
+app.delete('/api/v1/trees/:treeId/archive-documents/:documentId',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const doc=db.prepare('SELECT stored_name FROM archive_documents WHERE id=? AND tree_id=?').get(req.params.documentId,req.params.treeId);
+  if(!doc)return res.status(404).json({error:'Document introuvable'});
+  db.prepare('DELETE FROM archive_documents WHERE id=? AND tree_id=?').run(req.params.documentId,req.params.treeId);
+  try{fs.unlinkSync(path.join(archiveDir,doc.stored_name));}catch(error){if(error.code!=='ENOENT')throw error;}
+  res.status(204).end();
+});
 app.use((err,_req,res,_next)=>{ console.error(err); res.status(500).json({error:'Erreur interne du serveur'}); });
 app.listen(PORT,()=>console.log(`Genealogia API disponible sur http://localhost:${PORT}`));
