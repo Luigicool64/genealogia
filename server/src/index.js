@@ -261,8 +261,9 @@ const anomalyDate = value => {
   const match=String(value||'').trim().match(/^(\\d{4})(?:-(\\d{2})(?:-(\\d{2}))?)?/);
   if(!match)return null;
   const year=Number(match[1]),month=Number(match[2]||1),day=Number(match[3]||1);
-  if(month<1||month>12||day<1||day>31)return null;
-  return {year,month,day,ordinal:year*10000+month*100+day};
+  const check=new Date(Date.UTC(year,month-1,day));
+  if(month<1||month>12||day<1||day>31||check.getUTCFullYear()!==year||check.getUTCMonth()!==month-1||check.getUTCDate()!==day)return null;
+  return {year,month,day,ordinal:year*10000+month*100+day,precision:match[3]?'day':match[2]?'month':'year'};
 };
 app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
@@ -281,7 +282,7 @@ app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
   for(const person of people){
     const birth=anomalyDate(person.birth_date),death=anomalyDate(person.death_date);
     if(birth&&death&&birth.ordinal>death.ordinal)add('birth_after_death','error','Naissance après le décès',fullNameForAnomaly(person)+' a une date de naissance postérieure à sa date de décès.',[person.id],person.birth_date+'|'+person.death_date);
-    if(birth&&death&&birth.ordinal===death.ordinal)add('same_birth_death_day','warning','Naissance et décès le même jour',fullNameForAnomaly(person)+' possède la même date de naissance et de décès. Vérifiez qu’il ne s’agit pas d’une date approximative.',[person.id],person.birth_date);
+    if(birth&&death&&birth.precision==='day'&&death.precision==='day'&&birth.ordinal===death.ordinal)add('same_birth_death_day','warning','Naissance et décès le même jour',fullNameForAnomaly(person)+' possède la même date de naissance et de décès. Vérifiez qu’il ne s’agit pas d’une date approximative.',[person.id],person.birth_date);
   }
   for(const relation of relationships){
     const person=byId.get(relation.person_id),related=byId.get(relation.related_person_id);
@@ -337,7 +338,8 @@ app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
     const label=String(citation.claim_label||'').toLowerCase();
     const expected=label.includes('naissance')?anomalyDate(citation.birth_date):label.includes('décès')||label.includes('deces')?anomalyDate(citation.death_date):null;
     const stated=anomalyDate(citation.claim_value);
-    if(expected&&stated&&expected.ordinal!==stated.ordinal)add('citation_date_conflict','warning','Date différente dans une source','La date de '+citation.claim_label.toLowerCase()+' de '+citation.first_name+' '+citation.last_name+' ne correspond pas à la date enregistrée dans sa fiche.',[citation.person_id],citation.id+'|'+citation.claim_value);
+    const sameAtPrecision=expected&&stated&&(stated.precision==='year'?expected.year===stated.year:stated.precision==='month'?expected.year===stated.year&&expected.month===stated.month:expected.ordinal===stated.ordinal);
+    if(expected&&stated&&!sameAtPrecision)add('citation_date_conflict','warning','Date différente dans une source','La date de '+citation.claim_label.toLowerCase()+' de '+citation.first_name+' '+citation.last_name+' ne correspond pas à la date enregistrée dans sa fiche.',[citation.person_id],citation.id+'|'+citation.claim_value);
   }
   const state=db.prepare('SELECT fingerprint,status,notes,updated_at FROM genealogy_anomaly_reviews WHERE tree_id=?').all(treeId);
   const reviews=new Map(state.map(item=>[item.fingerprint,item]));
