@@ -105,3 +105,13 @@
 .anomaly-actions small,.anomaly-card-main>small{font-size:9px;color:#9a9f94}
 .anomaly-footnote{font-size:10px;line-height:1.6;color:#92988e;margin:14px 0 0}
 @media(max-width:620px){.anomaly-panel{padding:15px}.anomaly-panel .section-heading{align-items:flex-start;flex-direction:column}.anomaly-summary{width:100%}}
+
+/* Historique des corrections des fiches individuelles */
+.person-history-list{display:flex;flex-direction:column;gap:8px}
+.person-history-item{padding:11px 12px;border:1px solid #e8ece4;border-radius:9px;background:#fcfcfa}
+.person-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.person-history-head>b{font-size:11px;color:#435746}
+.person-history-head>small{font-size:9px;color:#929b91}
+.person-history-item>p{font-size:10px;line-height:1.55;color:#748174;margin:7px 0 0;overflow-wrap:anywhere}
+.person-history-item>p>b{color:#4d634f}
+.person-history-item>p>span{color:#9aa294;padding:0 4px}
