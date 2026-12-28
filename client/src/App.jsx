@@ -198,8 +198,6 @@ export default function App(){
 
  const atlasVisiblePlaceKeys=new Set(atlasVisibleRecords.map(row=>atlasNormalize(row.place)));
  const visibleMapMarkers=mapMarkers.filter(place=>atlasVisiblePlaceKeys.has(atlasNormalize(place.place_name)));
- const atlasVisiblePersonIds=new Set(atlasVisibleRecords.map(row=>String(row.person_id)));
- const visibleMigrationTracks=migrationTracks.map(track=>({...track,entries:track.entries.filter(entry=>(atlasCentury==='all'||(entry.year&&Math.floor((entry.year-1)/100)+1===Number(atlasCentury))))})).filter(track=>atlasVisiblePersonIds.has(String(track.person.id))&&track.entries.length>1);
  const atlasPlaceStats=new Set(atlasVisibleRecords.map(row=>atlasNormalize(row.place))).size;
  const atlasCenturyStats=atlasCenturies.map(century=>({century,count:atlasRecords.filter(row=>row.year&&Math.floor((row.year-1)/100)+1===century).length,places:new Set(atlasRecords.filter(row=>row.year&&Math.floor((row.year-1)/100)+1===century).map(row=>atlasNormalize(row.place))).size}));
  const exportAtlasCsv=()=>{
@@ -225,6 +223,9 @@ export default function App(){
    return distinct.length>1?{person,entries:distinct}:null;
   }).filter(Boolean);
  },[people,allPersonEvents,familyEvents,placeCoordinates]);
+
+ const atlasVisiblePersonIds=new Set(atlasVisibleRecords.map(row=>String(row.person_id)));
+ const visibleMigrationTracks=migrationTracks.map(track=>({...track,entries:track.entries.filter(entry=>(atlasCentury==='all'||(entry.year&&Math.floor((entry.year-1)/100)+1===Number(atlasCentury))))})).filter(track=>atlasVisiblePersonIds.has(String(track.person.id))&&track.entries.length>1);
 
  const mapX=longitude=>(longitude+180)/360*1000,mapY=latitude=>(90-latitude)/180*500;
  const genealogyInsights=useMemo(()=>{
