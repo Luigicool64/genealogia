@@ -37,7 +37,7 @@ export default function App(){
   return people.filter(p=>p.id!==selected.id).map(person=>{
     const parents=parentsOf(person.id),shared=selectedParents.filter(id=>parents.includes(id));
     if(!shared.length)return null;
-    return {person,sharedCount:shared.length,kind:shared.length>=2&&parents.length>=2?'Frère / sœur germain(e)':'Demi-frère / demi-sœur'};
+    const kind=shared.length>=2&&selectedParents.length>=2&&parents.length>=2?'Frère / sœur germain(e)':shared.length===1&&selectedParents.length>=2&&parents.length>=2?'Demi-frère / demi-sœur':'Frère / sœur (parent commun)';return {person,sharedCount:shared.length,kind};
   }).filter(Boolean).sort((a,b)=>(a.person.birth_date||'').localeCompare(b.person.birth_date||'')||fullName(a.person).localeCompare(fullName(b.person)));
  },[selected,people,relationships]);
 
