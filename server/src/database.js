@@ -171,4 +171,18 @@ db.exec(`CREATE TABLE IF NOT EXISTS genealogy_anomaly_reviews (
 );
 CREATE INDEX IF NOT EXISTS idx_anomaly_reviews_tree ON genealogy_anomaly_reviews(tree_id,status);\n`);
 
+
+db.exec(`CREATE TABLE IF NOT EXISTS person_change_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  changed_fields TEXT NOT NULL,
+  before_data TEXT NOT NULL,
+  after_data TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_person_change_history_person ON person_change_history(tree_id,person_id,created_at);
+`);
+
 export default db;
