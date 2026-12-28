@@ -205,6 +205,28 @@ CREATE TABLE IF NOT EXISTS place_coordinates (
 CREATE INDEX IF NOT EXISTS idx_place_coordinates_tree ON place_coordinates(tree_id);
 `);
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS historical_places (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  place_name TEXT NOT NULL,
+  place_type TEXT NOT NULL DEFAULT 'commune',
+  country TEXT NOT NULL DEFAULT '',
+  parent_place_id INTEGER REFERENCES historical_places(id) ON DELETE SET NULL,
+  alternate_names TEXT NOT NULL DEFAULT '',
+  valid_from TEXT DEFAULT NULL,
+  valid_to TEXT DEFAULT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  source_id INTEGER REFERENCES sources(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(tree_id,place_name COLLATE NOCASE),
+  CHECK(place_type IN ('country','region','department','commune','parish','locality','other'))
+);
+CREATE INDEX IF NOT EXISTS idx_historical_places_tree ON historical_places(tree_id);
+CREATE INDEX IF NOT EXISTS idx_historical_places_parent ON historical_places(parent_place_id);
+`);
+
 const personColumns=new Set(db.prepare('PRAGMA table_info(people)').all().map(column=>column.name));
 if(!personColumns.has('second_name'))db.exec("ALTER TABLE people ADD COLUMN second_name TEXT NOT NULL DEFAULT ''");
 if(!personColumns.has('third_name'))db.exec("ALTER TABLE people ADD COLUMN third_name TEXT NOT NULL DEFAULT ''");
