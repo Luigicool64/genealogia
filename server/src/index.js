@@ -75,6 +75,48 @@ app.post('/api/v1/trees/:treeId/people',auth,(req,res)=>{
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(req.params.treeId,p.first_name.trim(),String(p.second_name||'').trim(),String(p.third_name||'').trim(),p.last_name.trim(),String(p.marital_name||'').trim(),p.birth_date||null,p.birth_place||null,p.death_date||null,p.death_place||null,p.gender||'unknown',p.biography||'',p.photo_url||null);
   res.status(201).json(db.prepare('SELECT * FROM people WHERE id=?').get(r.lastInsertRowid));
 });
+app.post('/api/v1/trees/:treeId/people/import-csv',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const rows=req.body?.people;
+  if(!Array.isArray(rows)||rows.length===0)return res.status(400).json({error:'Aucune personne à importer'});
+  if(rows.length>10000)return res.status(413).json({error:'10 000 personnes maximum par import'});
+  const normalize=value=>String(value??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr');
+  const existing=db.prepare('SELECT * FROM people WHERE tree_id=?').all(treeId);
+  const duplicateKey=p=>[normalize(p.first_name),normalize(p.second_name),normalize(p.third_name),normalize(p.last_name),String(p.birth_date||'').trim()].join('|');
+  const existingByKey=new Map();
+  for(const person of existing){const key=duplicateKey(person);if(person.birth_date)existingByKey.set(key,person.id)}
+  const idMap=new Map(),created=[],pendingLinks=[];
+  let skipped=0,invalid=0,linksCreated=0;
+  try{
+    db.exec('BEGIN');
+    const insertPerson=db.prepare('INSERT INTO people(tree_id,first_name,second_name,third_name,last_name,marital_name,birth_date,birth_place,death_date,death_place,gender,biography) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+    for(const row of rows){
+      const first=String(row.first_name||'').trim(),last=String(row.last_name||'').trim();
+      if(!first||!last){invalid++;continue}
+      const person={first_name:first,second_name:String(row.second_name||'').trim(),third_name:String(row.third_name||'').trim(),last_name:last,birth_date:String(row.birth_date||'').trim()};
+      const key=duplicateKey(person);
+      const duplicate=person.birth_date?existingByKey.get(key):null;
+      if(duplicate){if(row.source_id!==undefined)idMap.set(String(row.source_id),duplicate);skipped++;continue}
+      const gender=['male','female','other','unknown'].includes(row.gender)?row.gender:'unknown';
+      const result=insertPerson.run(treeId,first,person.second_name,person.third_name,last,String(row.marital_name||'').trim(),person.birth_date||null,row.birth_place||null,row.death_date||null,row.death_place||null,gender,row.biography||'');
+      const id=Number(result.lastInsertRowid);
+      if(row.source_id!==undefined)idMap.set(String(row.source_id),id);
+      existingByKey.set(key,id);created.push(id);
+      pendingLinks.push({id,row});
+    }
+    const addLink=db.prepare('INSERT OR IGNORE INTO relationships(tree_id,person_id,related_person_id,relationship_type,start_date,end_date,notes) VALUES(?,?,?,?,?,?,?)');
+    for(const {id,row} of pendingLinks){
+      const parentIds=Array.isArray(row.parent_ids)?row.parent_ids:[];
+      const spouseIds=Array.isArray(row.spouse_ids)?row.spouse_ids:[];
+      for(const sourceId of parentIds){const parentId=idMap.get(String(sourceId));if(parentId&&parentId!==id){const result=addLink.run(treeId,parentId,id,'parent',null,null,'Import CSV');linksCreated+=result.changes}}
+      for(const sourceId of spouseIds){const spouseId=idMap.get(String(sourceId));if(spouseId&&spouseId!==id){const low=Math.min(id,spouseId),high=Math.max(id,spouseId);const result=addLink.run(treeId,low,high,'spouse',null,null,'Import CSV');linksCreated+=result.changes}}
+    }
+    db.exec('COMMIT');
+    res.status(201).json({message:'Import CSV terminé',created:created.length,duplicates_skipped:skipped,invalid_rows:invalid,relationships_created:linksCreated});
+  }catch(error){try{db.exec('ROLLBACK')}catch{};throw error}
+});
+
 app.put('/api/v1/trees/:treeId/people/:personId',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id)) return res.status(404).json({error:'Arbre introuvable'});
   const p=req.body||{};
