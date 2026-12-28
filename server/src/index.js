@@ -111,5 +111,108 @@ app.post('/api/v1/trees/:treeId/sources',auth,(req,res)=>{
   const r=db.prepare('INSERT INTO sources(tree_id,person_id,title,source_type,repository,url,reference,notes) VALUES(?,?,?,?,?,?,?,?)').run(req.params.treeId,s.person_id||null,s.title.trim(),s.source_type||'other',s.repository||null,s.url||null,s.reference||null,s.notes||'');
   res.status(201).json(db.prepare('SELECT * FROM sources WHERE id=?').get(r.lastInsertRowid));
 });
+
+const gedcomDateToIso = value => {
+  const match=String(value||'').trim().match(/^(?:ABT |BEF |AFT |EST )?(\d{1,2})? ?([A-Z]{3})? ?(\d{4})$/i);
+  if(!match)return /^\d{4}$/.test(String(value||'').trim())?String(value).trim()+'-01-01':null;
+  const months={JAN:'01',FEB:'02',MAR:'03',APR:'04',MAY:'05',JUN:'06',JUL:'07',AUG:'08',SEP:'09',OCT:'10',NOV:'11',DEC:'12'};
+  return match[3]+'-'+(months[(match[2]||'JAN').toUpperCase()]||'01')+'-'+String(match[1]||'1').padStart(2,'0');
+};
+const isoToGedcomDate = value => {
+  const m=String(value||'').match(/^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/);
+  if(!m)return '';
+  const months=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  return m[3]&&m[2]?m[3]+' '+(months[Number(m[2])-1]||'JAN')+' '+m[1]:m[2]?(months[Number(m[2])-1]||'JAN')+' '+m[1]:m[1];
+};
+const parseGedcomRecords = text => {
+  const lines=String(text||'').replace(/^\uFEFF/,'').split(/\r?\n/),stack=[],roots=[];
+  for(const line of lines){
+    const m=line.match(/^(\d+)\s+(?:(@[^@]+@)\s+)?([A-Z0-9_]+)(?:\s+(.*))?$/i);
+    if(!m)continue;
+    const item={level:Number(m[1]),pointer:m[2]||null,tag:m[3].toUpperCase(),value:m[4]||'',children:[]};
+    while(stack.length&&stack[stack.length-1].level>=item.level)stack.pop();
+    if(stack.length)stack[stack.length-1].children.push(item);else roots.push(item);
+    stack.push(item);
+  }
+  return roots;
+};
+const gedChild=(node,tag)=>node?.children?.find(x=>x.tag===tag);
+const gedValue=(node,tag)=>gedChild(node,tag)?.value||'';
+const gedEvent=(node,tag)=>{const event=gedChild(node,tag);return {date:gedcomDateToIso(gedValue(event,'DATE')),place:gedValue(event,'PLAC')||null};};
+app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const tree=db.prepare('SELECT * FROM trees WHERE id=?').get(req.params.treeId);
+  const people=db.prepare('SELECT * FROM people WHERE tree_id=? ORDER BY id').all(req.params.treeId);
+  const relationships=db.prepare('SELECT * FROM relationships WHERE tree_id=? ORDER BY id').all(req.params.treeId);
+  const individualId=id=>'@I'+id+'@',familyGroups=new Map();
+  for(const rel of relationships.filter(x=>x.relationship_type==='parent'))familyGroups.set(String(rel.person_id),[...(familyGroups.get(String(rel.person_id))||[]),rel.related_person_id]);
+  const spousePairs=relationships.filter(x=>x.relationship_type==='spouse'),families=[],usedSpouses=new Set();
+  for(const [parent,children] of familyGroups){
+    const spouse=spousePairs.find(x=>x.person_id===Number(parent)||x.related_person_id===Number(parent));
+    const partners=spouse?[Number(parent),spouse.person_id===Number(parent)?spouse.related_person_id:spouse.person_id]:[Number(parent)];
+    if(spouse)usedSpouses.add(spouse.id);
+    families.push({partners,children:[...new Set(children)]});
+  }
+  for(const rel of spousePairs.filter(x=>!usedSpouses.has(x.id)))families.push({partners:[rel.person_id,rel.related_person_id],children:[]});
+  const output=['0 HEAD','1 SOUR GENEALOGIA','2 NAME Genealogia','1 GEDC','2 VERS 5.5.1','1 CHAR UTF-8','1 NOTE Export de l’arbre '+tree.name];
+  for(const p of people){
+    output.push('0 '+individualId(p.id)+' INDI','1 NAME '+(p.first_name||'')+' /'+(p.last_name||'')+'/','1 SEX '+(p.gender==='male'?'M':p.gender==='female'?'F':'U'));
+    if(p.birth_date||p.birth_place)output.push('1 BIRT',...(p.birth_date?['2 DATE '+isoToGedcomDate(p.birth_date)]:[]),...(p.birth_place?['2 PLAC '+p.birth_place]:[]));
+    if(p.death_date||p.death_place)output.push('1 DEAT',...(p.death_date?['2 DATE '+isoToGedcomDate(p.death_date)]:[]),...(p.death_place?['2 PLAC '+p.death_place]:[]));
+    if(p.biography)output.push('1 NOTE '+String(p.biography).replace(/[\r\n]+/g,' '));
+  }
+  families.forEach((f,i)=>{
+    const husband=f.partners.find(id=>people.find(p=>p.id===id)?.gender==='male')||f.partners[0],wife=f.partners.find(id=>id!==husband);
+    output.push('0 @F'+(i+1)+'@ FAM');
+    if(husband)output.push('1 HUSB '+individualId(husband));
+    if(wife)output.push('1 WIFE '+individualId(wife));
+    f.children.forEach(id=>output.push('1 CHIL '+individualId(id)));
+  });
+  output.push('0 TRLR');
+  res.setHeader('Content-Type','text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition','attachment; filename="genealogia-'+tree.id+'.ged"');
+  res.send(output.join('\r\n'));
+});
+app.post('/api/v1/trees/:treeId/gedcom/import',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const text=req.body?.gedcom;
+  if(typeof text!=='string'||!text.trim())return res.status(400).json({error:'Contenu GEDCOM manquant'});
+  if(text.length>5_000_000)return res.status(413).json({error:'Fichier GEDCOM trop volumineux (5 Mo maximum)'});
+  const records=parseGedcomRecords(text),individuals=records.filter(x=>x.tag==='INDI'),families=records.filter(x=>x.tag==='FAM');
+  if(!individuals.length)return res.status(400).json({error:'Aucune personne INDI trouvée dans ce fichier GEDCOM'});
+  const treeId=Number(req.params.treeId),idMap=new Map(),existing=db.prepare('SELECT * FROM people WHERE tree_id=?').all(treeId);
+  let created=0,duplicates=0,links=0;
+  try{
+    db.exec('BEGIN');
+    for(const indi of individuals){
+      const name=gedValue(indi,'NAME'),parts=name.match(/^(.*?)\s*\/(.*?)\/?(?:\s.*)?$/);
+      const first=(parts?.[1]||name.replaceAll('/',' ')).trim()||'Inconnu',last=(parts?.[2]||'').trim()||'Inconnu';
+      const birth=gedEvent(indi,'BIRT'),death=gedEvent(indi,'DEAT'),sex=gedValue(indi,'SEX').toUpperCase();
+      const candidate=existing.find(p=>p.first_name.toLowerCase()===first.toLowerCase()&&p.last_name.toLowerCase()===last.toLowerCase()&&(p.birth_date||null)===(birth.date||null));
+      let personId;
+      if(candidate){personId=candidate.id;duplicates++;}
+      else{
+        const result=db.prepare('INSERT INTO people(tree_id,first_name,last_name,birth_date,birth_place,death_date,death_place,gender,biography) VALUES(?,?,?,?,?,?,?,?,?)')
+          .run(treeId,first,last,birth.date,birth.place,death.date,death.place,sex==='M'?'male':sex==='F'?'female':'unknown',gedValue(indi,'NOTE'));
+        personId=Number(result.lastInsertRowid);created++;existing.push({id:personId,first_name:first,last_name:last,birth_date:birth.date});
+      }
+      if(indi.pointer)idMap.set(indi.pointer,personId);
+    }
+    const addRelationship=db.prepare('INSERT OR IGNORE INTO relationships(tree_id,person_id,related_person_id,relationship_type) VALUES(?,?,?,?)');
+    for(const family of families){
+      const husband=idMap.get(gedValue(family,'HUSB')),wife=idMap.get(gedValue(family,'WIFE'));
+      if(husband&&wife&&husband!==wife)links+=Number(addRelationship.run(treeId,husband,wife,'spouse').changes);
+      const parents=[husband,wife].filter(Boolean);
+      for(const childNode of family.children.filter(x=>x.tag==='CHIL')){
+        const child=idMap.get(childNode.value);
+        if(!child)continue;
+        for(const parent of parents)if(parent!==child)links+=Number(addRelationship.run(treeId,parent,child,'parent').changes);
+      }
+    }
+    db.exec('COMMIT');
+    res.status(201).json({message:'Import GEDCOM terminé',persons_created:created,duplicates_skipped:duplicates,relationships_created:links});
+  }catch(error){db.exec('ROLLBACK');throw error;}
+});
+
 app.use((err,_req,res,_next)=>{ console.error(err); res.status(500).json({error:'Erreur interne du serveur'}); });
 app.listen(PORT,()=>console.log(`Genealogia API disponible sur http://localhost:${PORT}`));
