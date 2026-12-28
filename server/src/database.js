@@ -188,6 +188,23 @@ db.exec(`CREATE TABLE IF NOT EXISTS person_change_history (
 CREATE INDEX IF NOT EXISTS idx_person_change_history_person ON person_change_history(tree_id,person_id,created_at);
 `);
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS place_coordinates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  place_name TEXT NOT NULL,
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL,
+  display_name TEXT DEFAULT '',
+  geocoding_source TEXT NOT NULL DEFAULT 'manual',
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(tree_id,place_name COLLATE NOCASE),
+  CHECK(latitude >= -90 AND latitude <= 90),
+  CHECK(longitude >= -180 AND longitude <= 180)
+);
+CREATE INDEX IF NOT EXISTS idx_place_coordinates_tree ON place_coordinates(tree_id);
+`);
+
 export default db;
 
 
