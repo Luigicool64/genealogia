@@ -825,10 +825,13 @@ app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
     }
     for(const place of rows('historical_places')){
       if(!String(place.place_name||'').trim())continue;
-      const parentId=mapped(maps.historical_places,place.parent_place_id);
       const result=insert('historical_places',['tree_id','place_name','place_type','country','parent_place_id','alternate_names','valid_from','valid_to','notes','source_id','created_at','updated_at'],
-        [newTreeId,String(place.place_name).trim(),['country','region','department','commune','parish','locality','other'].includes(place.place_type)?place.place_type:'commune',place.country||'',parentId,place.alternate_names||'',place.valid_from||null,place.valid_to||null,place.notes||'',mapped(maps.sources,place.source_id),place.created_at||new Date().toISOString(),place.updated_at||new Date().toISOString()]);
+        [newTreeId,String(place.place_name).trim(),['country','region','department','commune','parish','locality','other'].includes(place.place_type)?place.place_type:'commune',place.country||'',null,place.alternate_names||'',place.valid_from||null,place.valid_to||null,place.notes||'',mapped(maps.sources,place.source_id),place.created_at||new Date().toISOString(),place.updated_at||new Date().toISOString()]);
       put(maps.historical_places,place.id,idOf(result));restored.historical_places++;
+    }
+    for(const place of rows('historical_places')){
+      const newId=mapped(maps.historical_places,place.id),parentId=mapped(maps.historical_places,place.parent_place_id);
+      if(newId&&parentId)db.prepare('UPDATE historical_places SET parent_place_id=? WHERE id=? AND tree_id=?').run(parentId,newId,newTreeId);
     }
     if(data.tree_layout?.layout_json){
       insert('tree_layouts',['tree_id','layout_json','updated_at'],[newTreeId,data.tree_layout.layout_json,data.tree_layout.updated_at||new Date().toISOString()]);
