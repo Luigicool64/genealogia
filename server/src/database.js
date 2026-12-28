@@ -109,6 +109,24 @@ CREATE TABLE IF NOT EXISTS family_event_people (
 );
 CREATE INDEX IF NOT EXISTS idx_family_events_tree ON family_events(tree_id,event_date);
 CREATE INDEX IF NOT EXISTS idx_family_event_people_person ON family_event_people(person_id);
+CREATE TABLE IF NOT EXISTS archive_documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+  family_event_id INTEGER REFERENCES family_events(id) ON DELETE SET NULL,
+  source_id INTEGER REFERENCES sources(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  original_name TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  stored_name TEXT NOT NULL UNIQUE,
+  file_size INTEGER NOT NULL,
+  description TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_archive_documents_tree ON archive_documents(tree_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_archive_documents_person ON archive_documents(person_id);
+CREATE INDEX IF NOT EXISTS idx_archive_documents_event ON archive_documents(family_event_id);
+
 
 `);
 
