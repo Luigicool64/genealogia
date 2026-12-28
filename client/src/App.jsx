@@ -168,7 +168,7 @@ export default function App(){
  const exportHistoricalPlacesCsv=()=>{
   const headers=['ID','Nom du lieu','Type','Pays','Lieu parent','Anciennes appellations','Valide depuis','Valide jusqu’à','Latitude','Longitude','Notes','ID source'];
   const rows=historicalPlaces.slice().sort((a,b)=>a.place_name.localeCompare(b.place_name,'fr')).map(place=>[place.id,place.place_name,place.place_type,place.country,place.parent_name,place.alternate_names,place.valid_from,place.valid_to,place.latitude,place.longitude,place.notes,place.source_id]);
-  const safe=value=>{let text=String(value??'');if(/^[\\s]*[=+@\\-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""').replace(/\r?\n/g,' ')+'"';};
+  const safe=value=>{let text=String(value??'');if(/^[\s]*[=+@\-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""').replace(/\r?\n/g,' ')+'"';};
   const csv=[headers,...rows].map(row=>row.map(safe).join(';')).join('\r\n');
   const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='genealogia-lieux-historiques.csv';link.click();URL.revokeObjectURL(url);
  };
