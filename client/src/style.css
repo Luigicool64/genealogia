@@ -74,3 +74,12 @@
 .confidence-contestée{background:#f8eae7;color:#9a5d52}
 .confidence-à-vérifier{background:#f2efe4;color:#8a7950}
 @media(max-width:620px){.source-library-card{flex-direction:column}.source-library-actions{align-self:flex-end}}
+
+/* Preuves documentaires et citations */
+.citation-card{display:flex;align-items:flex-start;gap:12px}
+.citation-main{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.citation-main>b{font-size:12px;color:#405543}
+.citation-main>small{font-size:10px;color:#879286;overflow-wrap:anywhere}
+.citation-main>p{font-size:11px;color:#687568;white-space:pre-wrap;margin:3px 0}
+.citation-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10px;color:#687568;margin-top:5px}
+.citation-status select{max-width:230px;padding:6px 9px;border:1px solid #e3e7df;border-radius:8px;background:#fff;color:#405543;font-size:10px}
