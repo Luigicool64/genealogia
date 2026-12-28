@@ -499,3 +499,5 @@ input:focus,textarea:focus,select:focus{
 .merge-field-choice>span{font-size:12px;font-weight:650}
 .merge-field-choice select{width:100%;min-width:0;padding:9px;border:1px solid var(--line,#dce5d8);border-radius:7px;background:var(--surface,#fff);color:inherit}
 @media(max-width:560px){.merge-person-compare{grid-template-columns:1fr}.merge-field-choice{grid-template-columns:1fr;gap:5px}}
+
+.merge-backdrop{z-index:8}
