@@ -411,3 +411,20 @@ input:focus,textarea:focus,select:focus{
     transition-duration:.01ms!important;
   }
 }
+
+
+/* Arbre généalogique en orientation verticale : générations de haut en bas */
+.tree-graph-vertical{width:max-content;min-width:100%}
+.tree-graph-vertical .tree-graph-columns{flex-direction:column;align-items:flex-start;gap:22px;width:max-content}
+.tree-graph-vertical .tree-graph-generation{width:max-content;min-width:100%;flex:0 0 auto;padding:0 10px 12px}
+.tree-graph-vertical .tree-graph-generation .generation-title{margin-bottom:14px}
+.tree-graph-vertical .tree-graph-members{flex-direction:row;align-items:flex-start;gap:28px;width:max-content}
+.tree-graph-vertical .tree-graph-node{flex:0 0 270px;width:270px;height:132px}
+.tree-graph-vertical .tree-graph-generation+.tree-graph-generation{padding-top:2px}
+.tree-graph-vertical .tree-graph-generation+.tree-graph-generation .generation-title{border-top:1px solid #e8eee5;padding-top:12px;height:40px}
+.tree-graph-vertical .tree-graph-lines{overflow:visible}
+.tree-graph-scroll:has(.tree-graph-vertical){background:linear-gradient(180deg,#fbfcfa,#f7f9f5)}
+@media(max-width:720px){
+ .tree-graph-vertical .tree-graph-members{gap:14px}
+ .tree-graph-vertical .tree-graph-node{flex-basis:250px;width:250px}
+}
