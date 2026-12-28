@@ -87,7 +87,10 @@ app.post('/api/v1/trees/:treeId/people/import-csv',auth,(req,res)=>{
   const existingByKey=new Map();
   for(const person of existing){const key=duplicateKey(person);if(person.birth_date)existingByKey.set(key,person.id)}
   const idMap=new Map(),created=[],pendingLinks=[];
-  let skipped=0,invalid=0,linksCreated=0;
+  const allowedFields=['first_name','second_name','third_name','last_name','marital_name','gender','birth_date','birth_place','death_date','death_place','biography'];
+  const selectedFields=Array.isArray(req.body?.selected_fields)?req.body.selected_fields.filter(field=>allowedFields.includes(field)):allowedFields;
+  const duplicateMode=req.body?.duplicate_mode==='update'?'update':'skip';
+  let skipped=0,updated=0,invalid=0,linksCreated=0;
   try{
     db.exec('BEGIN');
     const insertPerson=db.prepare('INSERT INTO people(tree_id,first_name,second_name,third_name,last_name,marital_name,birth_date,birth_place,death_date,death_place,gender,biography) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
@@ -97,7 +100,22 @@ app.post('/api/v1/trees/:treeId/people/import-csv',auth,(req,res)=>{
       const person={first_name:first,second_name:String(row.second_name||'').trim(),third_name:String(row.third_name||'').trim(),last_name:last,birth_date:String(row.birth_date||'').trim()};
       const key=duplicateKey(person);
       const duplicate=person.birth_date?existingByKey.get(key):null;
-      if(duplicate){if(row.source_id!==undefined)idMap.set(String(row.source_id),duplicate);pendingLinks.push({id:duplicate,row});skipped++;continue}
+      if(duplicate){
+        if(row.source_id!==undefined)idMap.set(String(row.source_id),duplicate);
+        if(duplicateMode==='update'){
+          const current=db.prepare('SELECT * FROM people WHERE id=? AND tree_id=?').get(duplicate,treeId);
+          const values={first_name:first,second_name:person.second_name,third_name:person.third_name,last_name:last,marital_name:String(row.marital_name||'').trim(),gender:['male','female','other','unknown'].includes(row.gender)?row.gender:'unknown',birth_date:person.birth_date||null,birth_place:row.birth_place||null,death_date:row.death_date||null,death_place:row.death_place||null,biography:row.biography||''};
+          const changed=selectedFields.filter(field=>String(current[field]??'')!==String(values[field]??''));
+          if(changed.length){
+            const before=Object.fromEntries(allowedFields.map(field=>[field,current[field]]));
+            db.prepare('UPDATE people SET '+changed.map(field=>field+'=?').join(',')+',updated_at=CURRENT_TIMESTAMP WHERE id=? AND tree_id=?').run(...changed.map(field=>values[field]),duplicate,treeId);
+            const after=db.prepare('SELECT * FROM people WHERE id=?').get(duplicate);
+            db.prepare('INSERT INTO person_change_history(tree_id,person_id,changed_by,changed_fields,before_data,after_data) VALUES(?,?,?,?,?,?)').run(treeId,duplicate,req.user.id,JSON.stringify(changed),JSON.stringify(before),JSON.stringify(Object.fromEntries(allowedFields.map(field=>[field,after[field]]))));
+            updated++;
+          }
+        }else skipped++;
+        pendingLinks.push({id:duplicate,row});continue
+      }
       const gender=['male','female','other','unknown'].includes(row.gender)?row.gender:'unknown';
       const result=insertPerson.run(treeId,first,person.second_name,person.third_name,last,String(row.marital_name||'').trim(),person.birth_date||null,row.birth_place||null,row.death_date||null,row.death_place||null,gender,row.biography||'');
       const id=Number(result.lastInsertRowid);
@@ -113,7 +131,7 @@ app.post('/api/v1/trees/:treeId/people/import-csv',auth,(req,res)=>{
       for(const sourceId of spouseIds){const spouseId=idMap.get(String(sourceId));if(spouseId&&spouseId!==id){const low=Math.min(id,spouseId),high=Math.max(id,spouseId);const result=addLink.run(treeId,low,high,'spouse',null,null,'Import CSV');linksCreated+=result.changes}}
     }
     db.exec('COMMIT');
-    res.status(201).json({message:'Import CSV terminé',created:created.length,duplicates_skipped:skipped,invalid_rows:invalid,relationships_created:linksCreated});
+    res.status(201).json({message:'Import CSV terminé',created:created.length,updated,duplicates_skipped:skipped,invalid_rows:invalid,relationships_created:linksCreated});
   }catch(error){try{db.exec('ROLLBACK')}catch{};throw error}
 });
 
