@@ -204,7 +204,7 @@ app.post('/api/v1/trees/:treeId/people/merge',auth,(req,res)=>{
   const keep=db.prepare('SELECT * FROM people WHERE id=? AND tree_id=?').get(keepId,treeId);
   const duplicate=db.prepare('SELECT * FROM people WHERE id=? AND tree_id=?').get(mergeId,treeId);
   if(!keep||!duplicate)return res.status(404).json({error:'Une des deux personnes est introuvable dans cet arbre'});
-  const fields=['first_name','second_name','third_name','last_name','marital_name','gender','birth_date','birth_place','death_date','death_place','biography','photo_url'];
+  const fields=['first_name','second_name','third_name','last_name','marital_name','gender','birth_date','birth_place','birth_historical_place_id','death_date','death_place','death_historical_place_id','biography','photo_url'];
   const choices=req.body?.field_sources&&typeof req.body.field_sources==='object'?req.body.field_sources:{};
   const merged={};
   for(const field of fields)merged[field]=choices[field]==='duplicate'?duplicate[field]:keep[field];
