@@ -179,7 +179,11 @@ app.post('/api/v1/trees/:treeId/people/merge',auth,(req,res)=>{
       let from=relation.person_id===mergeId?keepId:relation.person_id;
       let to=relation.related_person_id===mergeId?keepId:relation.related_person_id;
       if(from===to)continue;
-      if(relation.relationship_type==='spouse'&&from>to)[from,to]=[to,from];
+      if(relation.relationship_type==='spouse'){
+        if(from>to)[from,to]=[to,from];
+        const spouseExists=db.prepare("SELECT id FROM relationships WHERE tree_id=? AND relationship_type='spouse' AND ((person_id=? AND related_person_id=?) OR (person_id=? AND related_person_id=?))").get(treeId,from,to,to,from);
+        if(spouseExists)continue;
+      }
       stats.relationships+=addRelationship.run(treeId,from,to,relation.relationship_type,relation.start_date,relation.end_date,relation.notes).changes;
     }
 
