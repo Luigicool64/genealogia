@@ -208,6 +208,7 @@ CREATE INDEX IF NOT EXISTS idx_place_coordinates_tree ON place_coordinates(tree_
 const personColumns=new Set(db.prepare('PRAGMA table_info(people)').all().map(column=>column.name));
 if(!personColumns.has('second_name'))db.exec("ALTER TABLE people ADD COLUMN second_name TEXT NOT NULL DEFAULT ''");
 if(!personColumns.has('third_name'))db.exec("ALTER TABLE people ADD COLUMN third_name TEXT NOT NULL DEFAULT ''");
+if(!personColumns.has('marital_name'))db.exec("ALTER TABLE people ADD COLUMN marital_name TEXT NOT NULL DEFAULT ''");
 
 export default db;
 
