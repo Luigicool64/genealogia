@@ -580,6 +580,7 @@ app.post('/api/v1/trees/:treeId/archive-documents',auth,(req,res)=>{
   try{
     const result=db.prepare(`INSERT INTO archive_documents(tree_id,person_id,family_event_id,source_id,title,original_name,mime_type,stored_name,file_size,description,is_portrait)
       VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(req.params.treeId,personId,eventId,sourceId,d.title.trim(),originalName,d.mime_type,storedName,buffer.length,d.description||'',isPortrait?1:0);
+    if(isPortrait)db.prepare('UPDATE archive_documents SET is_portrait=0 WHERE tree_id=? AND person_id=? AND id<>?').run(req.params.treeId,personId,result.lastInsertRowid);
     const doc=db.prepare('SELECT id,tree_id,person_id,family_event_id,source_id,title,original_name,mime_type,file_size,description,created_at FROM archive_documents WHERE id=?').get(result.lastInsertRowid);
     res.status(201).json({...doc,download_url:'/api/v1/trees/'+req.params.treeId+'/archive-documents/'+doc.id+'/file'});
   }catch(error){fs.unlinkSync(filePath);throw error;}
@@ -594,6 +595,20 @@ app.get('/api/v1/trees/:treeId/archive-documents/:documentId/file',auth,(req,res
   res.setHeader('Content-Type',doc.mime_type);
   res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(doc.original_name)}`);
   res.sendFile(filePath);
+});
+app.put('/api/v1/trees/:treeId/archive-documents/:documentId/portrait',auth,(req,res)=>{
+  const treeId=req.params.treeId,documentId=Number(req.params.documentId);
+  if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const doc=db.prepare("SELECT id,person_id,mime_type FROM archive_documents WHERE id=? AND tree_id=?").get(documentId,treeId);
+  if(!doc||!doc.person_id)return res.status(404).json({error:'Photographie associée à une personne introuvable'});
+  if(!doc.mime_type.startsWith('image/'))return res.status(400).json({error:'Seules les images peuvent être des portraits'});
+  db.exec('BEGIN');
+  try{
+    db.prepare('UPDATE archive_documents SET is_portrait=0 WHERE tree_id=? AND person_id=?').run(treeId,doc.person_id);
+    db.prepare('UPDATE archive_documents SET is_portrait=1 WHERE id=? AND tree_id=?').run(documentId,treeId);
+    db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
+  res.json({success:true,document_id:documentId});
 });
 app.delete('/api/v1/trees/:treeId/archive-documents/:documentId',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
