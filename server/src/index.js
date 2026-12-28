@@ -33,6 +33,7 @@ const auth = (req,res,next) => {
   catch { return res.status(401).json({ error: 'Jeton invalide ou expiré' }); }
 };
 const ownsTree = (treeId,userId) => db.prepare('SELECT id FROM trees WHERE id=? AND owner_id=?').get(treeId,userId);
+const historicalPlaceBelongsToTree=(placeId,treeId)=>!placeId||!!db.prepare('SELECT id FROM historical_places WHERE id=? AND tree_id=?').get(Number(placeId),Number(treeId));
 
 app.get('/api/v1/health', (_req,res) => res.json({ status:'ok', database:'connected', timestamp:new Date().toISOString() }));
 
@@ -71,8 +72,9 @@ app.post('/api/v1/trees/:treeId/people',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id)) return res.status(404).json({error:'Arbre introuvable'});
   const p=req.body||{};
   if(!p.first_name?.trim()||!p.last_name?.trim()) return res.status(400).json({error:'Prénom et nom obligatoires'});
-  const r=db.prepare(`INSERT INTO people(tree_id,first_name,second_name,third_name,last_name,marital_name,birth_date,birth_place,death_date,death_place,gender,biography,photo_url)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(req.params.treeId,p.first_name.trim(),String(p.second_name||'').trim(),String(p.third_name||'').trim(),p.last_name.trim(),String(p.marital_name||'').trim(),p.birth_date||null,p.birth_place||null,p.death_date||null,p.death_place||null,p.gender||'unknown',p.biography||'',p.photo_url||null);
+  if(!historicalPlaceBelongsToTree(p.birth_historical_place_id,req.params.treeId)||!historicalPlaceBelongsToTree(p.death_historical_place_id,req.params.treeId))return res.status(400).json({error:'Le lieu historique doit appartenir à cet arbre'});
+  const r=db.prepare(`INSERT INTO people(tree_id,first_name,second_name,third_name,last_name,marital_name,birth_date,birth_place,death_date,death_place,gender,biography,photo_url,birth_historical_place_id,death_historical_place_id)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(req.params.treeId,p.first_name.trim(),String(p.second_name||'').trim(),String(p.third_name||'').trim(),p.last_name.trim(),String(p.marital_name||'').trim(),p.birth_date||null,p.birth_place||null,p.death_date||null,p.death_place||null,p.gender||'unknown',p.biography||'',p.photo_url||null,p.birth_historical_place_id||null,p.death_historical_place_id||null);
   res.status(201).json(db.prepare('SELECT * FROM people WHERE id=?').get(r.lastInsertRowid));
 });
 app.post('/api/v1/trees/:treeId/people/import-csv',auth,(req,res)=>{
@@ -272,7 +274,8 @@ app.put('/api/v1/trees/:treeId/people/:personId',auth,(req,res)=>{
   const p=req.body||{};
   const existing=db.prepare('SELECT * FROM people WHERE id=? AND tree_id=?').get(req.params.personId,req.params.treeId);
   if(!existing) return res.status(404).json({error:'Personne introuvable'});
-  const fields=['first_name','second_name','third_name','last_name','marital_name','birth_date','birth_place','death_date','death_place','gender','biography','photo_url'];
+  if(!historicalPlaceBelongsToTree(p.birth_historical_place_id===undefined?existing.birth_historical_place_id:p.birth_historical_place_id,req.params.treeId)||!historicalPlaceBelongsToTree(p.death_historical_place_id===undefined?existing.death_historical_place_id:p.death_historical_place_id,req.params.treeId))return res.status(400).json({error:'Le lieu historique doit appartenir à cet arbre'});
+  const fields=['first_name','second_name','third_name','last_name','marital_name','birth_date','birth_place','death_date','death_place','gender','biography','photo_url','birth_historical_place_id','death_historical_place_id'];
   const values=fields.map(k=>p[k]===undefined?existing[k]:p[k]);
   const changedFields=fields.filter((field,index)=>String(existing[field]??'')!==String(values[index]??''));
   const beforeData=Object.fromEntries(fields.map(field=>[field,existing[field]]));
