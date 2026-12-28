@@ -587,7 +587,7 @@ app.post('/api/v1/trees/:treeId/historical-places/import-csv',auth,(req,res)=>{
   const name=String(row?.place_name||'').trim().slice(0,250);
   if(!name){invalidIndexes.push(index+1);return}
   const key=normalize(name);
-  if(byName.has(key)){pending.push({index,row,name,duplicateId:byName.get(key)});return}
+  if(byName.has(key)){const duplicateId=byName.get(key);pending.push({index,row,name,duplicateId,duplicateInFile:duplicateId===null});return}
   const type=allowedTypes.has(row.place_type)?row.place_type:'commune';
   const latitude=row.latitude===''||row.latitude===undefined||row.latitude===null?null:Number(row.latitude);
   const longitude=row.longitude===''||row.longitude===undefined||row.longitude===null?null:Number(row.longitude);
@@ -602,6 +602,7 @@ app.post('/api/v1/trees/:treeId/historical-places/import-csv',auth,(req,res)=>{
   const insert=db.prepare('INSERT INTO historical_places(tree_id,place_name,place_type,country,alternate_names,valid_from,valid_to,notes,source_id,latitude,longitude) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
   for(const item of pending){
    if(item.duplicateId){duplicates++;insertedByName.set(item.key,item.duplicateId);continue}
+   if(item.duplicateInFile){duplicates++;continue}
    if(!item.key){invalid++;continue}
    const row=item.row||{};
    const sourceId=row.source_id?Number(row.source_id):null;
