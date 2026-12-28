@@ -515,6 +515,51 @@ app.put('/api/v1/trees/:treeId/places',auth,(req,res)=>{
     .run(treeId,placeName,latitude,longitude,displayName,source);
   res.json(db.prepare('SELECT id,place_name,latitude,longitude,display_name,geocoding_source,updated_at FROM place_coordinates WHERE tree_id=? AND place_name=?').get(treeId,placeName));
 });
+app.get('/api/v1/trees/:treeId/historical-places',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const sql='SELECT hp.*,parent.place_name AS parent_name,s.title AS source_title FROM historical_places hp LEFT JOIN historical_places parent ON parent.id=hp.parent_place_id LEFT JOIN sources s ON s.id=hp.source_id WHERE hp.tree_id=? ORDER BY hp.place_name COLLATE NOCASE';
+  res.json(db.prepare(sql).all(treeId));
+});
+app.post('/api/v1/trees/:treeId/historical-places',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const body=req.body||{},name=String(body.place_name||'').trim().slice(0,250);
+  const type=['country','region','department','commune','parish','locality','other'].includes(body.place_type)?body.place_type:'commune';
+  const country=String(body.country||'').trim().slice(0,120),alternateNames=String(body.alternate_names||'').trim().slice(0,2000);
+  const validFrom=String(body.valid_from||'').trim().slice(0,40)||null,validTo=String(body.valid_to||'').trim().slice(0,40)||null;
+  const notes=String(body.notes||'').trim().slice(0,5000),parentId=body.parent_place_id?Number(body.parent_place_id):null,sourceId=body.source_id?Number(body.source_id):null;
+  if(!name)return res.status(400).json({error:'Le nom du lieu est obligatoire'});
+  if(parentId!==null&&(!Number.isSafeInteger(parentId)||!db.prepare('SELECT id FROM historical_places WHERE id=? AND tree_id=?').get(parentId,treeId)))return res.status(400).json({error:'Le lieu parent est invalide'});
+  if(sourceId!==null&&(!Number.isSafeInteger(sourceId)||!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,treeId)))return res.status(400).json({error:'La source documentaire est invalide'});
+  const result=db.prepare('INSERT INTO historical_places(tree_id,place_name,place_type,country,parent_place_id,alternate_names,valid_from,valid_to,notes,source_id) VALUES(?,?,?,?,?,?,?,?,?,?)').run(treeId,name,type,country,parentId,alternateNames,validFrom,validTo,notes,sourceId);
+  res.status(201).json(db.prepare('SELECT * FROM historical_places WHERE id=?').get(Number(result.lastInsertRowid)));
+});
+app.put('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId),placeId=Number(req.params.placeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const current=db.prepare('SELECT * FROM historical_places WHERE id=? AND tree_id=?').get(placeId,treeId);
+  if(!current)return res.status(404).json({error:'Lieu introuvable'});
+  const body=req.body||{},name=String(body.place_name||'').trim().slice(0,250);
+  const type=['country','region','department','commune','parish','locality','other'].includes(body.place_type)?body.place_type:'commune';
+  const parentId=body.parent_place_id?Number(body.parent_place_id):null,sourceId=body.source_id?Number(body.source_id):null;
+  if(!name)return res.status(400).json({error:'Le nom du lieu est obligatoire'});
+  if(parentId===placeId)return res.status(400).json({error:'Un lieu ne peut pas être son propre parent'});
+  if(parentId!==null&&(!Number.isSafeInteger(parentId)||!db.prepare('SELECT id FROM historical_places WHERE id=? AND tree_id=?').get(parentId,treeId)))return res.status(400).json({error:'Le lieu parent est invalide'});
+  if(sourceId!==null&&(!Number.isSafeInteger(sourceId)||!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,treeId)))return res.status(400).json({error:'La source documentaire est invalide'});
+  let ancestor=parentId,visited=new Set([placeId]);
+  while(ancestor){if(visited.has(ancestor))return res.status(400).json({error:'Cette hiérarchie créerait une boucle'});visited.add(ancestor);ancestor=db.prepare('SELECT parent_place_id FROM historical_places WHERE id=? AND tree_id=?').get(ancestor,treeId)?.parent_place_id||null}
+  const sql='UPDATE historical_places SET place_name=?,place_type=?,country=?,parent_place_id=?,alternate_names=?,valid_from=?,valid_to=?,notes=?,source_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tree_id=?';
+  db.prepare(sql).run(name,type,String(body.country||'').trim().slice(0,120),parentId,String(body.alternate_names||'').trim().slice(0,2000),String(body.valid_from||'').trim().slice(0,40)||null,String(body.valid_to||'').trim().slice(0,40)||null,String(body.notes||'').trim().slice(0,5000),sourceId,placeId,treeId);
+  res.json(db.prepare('SELECT * FROM historical_places WHERE id=?').get(placeId));
+});
+app.delete('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId),placeId=Number(req.params.placeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const result=db.prepare('DELETE FROM historical_places WHERE id=? AND tree_id=?').run(placeId,treeId);
+  if(!result.changes)return res.status(404).json({error:'Lieu introuvable'});
+  res.json({message:'Lieu supprimé'});
+});
 app.get('/api/v1/trees/:treeId/report-data',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
