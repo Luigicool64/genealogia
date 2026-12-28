@@ -115,3 +115,24 @@
 .person-history-item>p{font-size:10px;line-height:1.55;color:#748174;margin:7px 0 0;overflow-wrap:anywhere}
 .person-history-item>p>b{color:#4d634f}
 .person-history-item>p>span{color:#9aa294;padding:0 4px}
+
+/* Arbre graphique interactif avec liens de parenté et unions */
+.tree-board-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tree-board-tools>label{display:flex;align-items:center;gap:7px;color:#7a8778;font-size:10px}
+.tree-board-tools select{border:1px solid #e3e7df;border-radius:8px;padding:7px 9px;background:#fff;color:#405543;font-size:10px}
+.tree-graph-scroll{overflow:auto;max-width:100%;padding:18px 14px 24px}
+.tree-graph-canvas{position:relative;min-height:220px}
+.tree-graph-lines{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:visible}
+.tree-graph-columns{position:relative;z-index:1;display:flex;align-items:flex-start;gap:40px;width:max-content}
+.tree-graph-generation{width:290px;flex:0 0 290px;padding:0 10px}
+.tree-graph-generation .generation-title{height:28px;margin:0 0 18px}
+.tree-graph-members{display:flex;flex-direction:column;gap:42px}
+.tree-graph-node{width:270px;cursor:grab;position:relative}
+.tree-graph-node:active{cursor:grabbing}
+.tree-graph-node[draggable=true]:hover>.tree-person-card{border-color:#9caf96;box-shadow:0 5px 16px #40554312}
+.tree-graph-node .tree-person-card{min-height:96px;background:#fff;box-shadow:0 2px 8px #344c3510}
+.tree-graph-node .person-details h3{overflow-wrap:anywhere}
+.tree-union-label{display:flex;align-items:center;gap:5px;margin:6px 0 0 8px;color:#a27c50;font-size:9px;line-height:1.4;overflow-wrap:anywhere}
+.tree-board-tools .secondary{white-space:nowrap}
+@media(max-width:720px){.tree-board-head{align-items:flex-start;gap:12px;flex-direction:column}.tree-board-tools{width:100%}.tree-graph-scroll{padding:14px 8px 20px}}
+@media print{.tree-board-tools,.tree-help,.sidebar,.topbar,.hero,.stats,.section-heading,.toolbar{display:none!important}.tree-board{overflow:visible;border:0}.tree-graph-scroll{overflow:visible}.tree-graph-canvas{transform:scale(.75);transform-origin:top left}.tree-graph-lines{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
