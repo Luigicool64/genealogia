@@ -173,9 +173,29 @@ app.post('/api/v1/trees/:treeId/sources',auth,(req,res)=>{
   const s=req.body||{};
   if(!s.title?.trim()) return res.status(400).json({error:'Titre de la source obligatoire'});
   if(s.person_id&&!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(s.person_id,req.params.treeId)) return res.status(400).json({error:'Personne inconnue dans cet arbre'});
-  const r=db.prepare('INSERT INTO sources(tree_id,person_id,title,source_type,repository,url,reference,notes) VALUES(?,?,?,?,?,?,?,?)').run(req.params.treeId,s.person_id||null,s.title.trim(),s.source_type||'other',s.repository||null,s.url||null,s.reference||null,s.notes||'');
+  const r=db.prepare('INSERT INTO sources(tree_id,person_id,title,source_type,repository,url,reference,notes,author,publication_title,publication_date,accessed_date,confidence) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(req.params.treeId,s.person_id||null,s.title.trim(),s.source_type||'other',s.repository||null,s.url||null,s.reference||null,s.notes||'',s.author||null,s.publication_title||null,s.publication_date||null,s.accessed_date||null,['à vérifier','probable','confirmée','contestée'].includes(s.confidence)?s.confidence:'à vérifier');
   res.status(201).json(db.prepare('SELECT * FROM sources WHERE id=?').get(r.lastInsertRowid));
 });
+
+app.put('/api/v1/trees/:treeId/sources/:sourceId',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const existing=db.prepare('SELECT * FROM sources WHERE id=? AND tree_id=?').get(req.params.sourceId,req.params.treeId);
+  if(!existing)return res.status(404).json({error:'Source introuvable'});
+  const s=req.body||{};
+  if(!s.title?.trim())return res.status(400).json({error:'Titre de la source obligatoire'});
+  if(s.person_id&&!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(s.person_id,req.params.treeId))return res.status(400).json({error:'Personne inconnue dans cet arbre'});
+  const confidence=['à vérifier','probable','confirmée','contestée'].includes(s.confidence)?s.confidence:'à vérifier';
+  db.prepare(`UPDATE sources SET person_id=?,title=?,source_type=?,repository=?,url=?,reference=?,notes=?,author=?,publication_title=?,publication_date=?,accessed_date=?,confidence=? WHERE id=? AND tree_id=?`)
+    .run(s.person_id||null,s.title.trim(),s.source_type||'other',s.repository||null,s.url||null,s.reference||null,s.notes||'',s.author||null,s.publication_title||null,s.publication_date||null,s.accessed_date||null,confidence,req.params.sourceId,req.params.treeId);
+  res.json(db.prepare('SELECT * FROM sources WHERE id=? AND tree_id=?').get(req.params.sourceId,req.params.treeId));
+});
+app.delete('/api/v1/trees/:treeId/sources/:sourceId',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const result=db.prepare('DELETE FROM sources WHERE id=? AND tree_id=?').run(req.params.sourceId,req.params.treeId);
+  if(!result.changes)return res.status(404).json({error:'Source introuvable'});
+  res.status(204).end();
+});
+
 
 const gedcomDateToIso = value => {
   const match=String(value||'').trim().match(/^(?:ABT |BEF |AFT |EST )?(\d{1,2})? ?([A-Z]{3})? ?(\d{4})$/i);
