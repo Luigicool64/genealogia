@@ -542,3 +542,8 @@ input:focus,textarea:focus,select:focus{
 .historical-place-card p{margin:2px 0;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .historical-place-card-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}
 @media(max-width:700px){.historical-place-fields{grid-template-columns:1fr}.historical-place-notes{grid-column:auto}.historical-place-card{flex-direction:column}.historical-place-card-actions{width:100%;justify-content:flex-end}.historical-place-form,.historical-place-directory{padding:13px}}
+
+
+.historical-match-note{display:grid;gap:3px;margin:6px 0 2px;padding:8px 10px;border-left:3px solid var(--accent,#66835f);border-radius:0 7px 7px 0;background:var(--soft,#f2f5ef)}
+.historical-match-note b{font-size:11px;color:var(--accent-strong,#3f6042)}
+.historical-match-note span{font-size:10px;color:var(--muted,#718071);line-height:1.45}
