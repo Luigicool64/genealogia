@@ -234,6 +234,14 @@ if(!personColumns.has('marital_name'))db.exec("ALTER TABLE people ADD COLUMN mar
 const historicalPlaceColumns=new Set(db.prepare('PRAGMA table_info(historical_places)').all().map(column=>column.name));
 if(!historicalPlaceColumns.has('latitude'))db.exec('ALTER TABLE historical_places ADD COLUMN latitude REAL DEFAULT NULL');
 if(!historicalPlaceColumns.has('longitude'))db.exec('ALTER TABLE historical_places ADD COLUMN longitude REAL DEFAULT NULL');
+const peopleHistoricalColumns=new Set(db.prepare('PRAGMA table_info(people)').all().map(column=>column.name));
+if(!peopleHistoricalColumns.has('birth_historical_place_id'))db.exec('ALTER TABLE people ADD COLUMN birth_historical_place_id INTEGER DEFAULT NULL');
+if(!peopleHistoricalColumns.has('death_historical_place_id'))db.exec('ALTER TABLE people ADD COLUMN death_historical_place_id INTEGER DEFAULT NULL');
+const personEventHistoricalColumns=new Set(db.prepare('PRAGMA table_info(person_events)').all().map(column=>column.name));
+if(!personEventHistoricalColumns.has('historical_place_id'))db.exec('ALTER TABLE person_events ADD COLUMN historical_place_id INTEGER DEFAULT NULL');
+const familyEventHistoricalColumns=new Set(db.prepare('PRAGMA table_info(family_events)').all().map(column=>column.name));
+if(!familyEventHistoricalColumns.has('historical_place_id'))db.exec('ALTER TABLE family_events ADD COLUMN historical_place_id INTEGER DEFAULT NULL');
+
 
 export default db;
 
