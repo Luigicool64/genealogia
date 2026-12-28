@@ -181,7 +181,7 @@ app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
     if(p.birth_date||p.birth_place)output.push('1 BIRT',...(p.birth_date?['2 DATE '+isoToGedcomDate(p.birth_date)]:[]),...(p.birth_place?['2 PLAC '+p.birth_place]:[]));
     if(p.death_date||p.death_place)output.push('1 DEAT',...(p.death_date?['2 DATE '+isoToGedcomDate(p.death_date)]:[]),...(p.death_place?['2 PLAC '+p.death_place]:[]));
     if(p.biography)output.push('1 NOTE '+String(p.biography).replace(/[\r\n]+/g,' '));
-    const eventTags={baptême:'BAPM',mariage:'MARR',divorce:'DIV',résidence:'RESI',profession:'OCCU',service_militaire:'MIL',recensement:'CENS',migration:'IMMI',autre:'EVEN'};
+    const eventTags={baptême:'BAPM',résidence:'RESI',profession:'OCCU',service_militaire:'MIL',recensement:'CENS',migration:'IMMI',inhumation:'BURI',études:'EDUC',autre:'EVEN'};
     for(const ev of personEvents.filter(x=>x.person_id===p.id)){
       const tag=eventTags[ev.event_type]||'EVEN';
       output.push('1 '+tag,...(tag==='EVEN'?['2 TYPE '+ev.event_type]:[]),...(ev.event_date?['2 DATE '+isoToGedcomDate(ev.event_date)]:[]),...(ev.event_place?['2 PLAC '+ev.event_place]:[]),...(ev.description?['2 NOTE '+String(ev.description).replace(/[\r\n]+/g,' ')]:[]));
@@ -224,9 +224,10 @@ app.post('/api/v1/trees/:treeId/gedcom/import',auth,(req,res)=>{
       }
       
       const importedEvents=[['BAPM','baptême'],['CHR','baptême'],['OCCU','profession'],['RESI','résidence'],['MIL','service_militaire'],['CENS','recensement'],['IMMI','migration'],['EMIG','migration'],['BURI','inhumation'],['EDUC','études'],['EVEN','autre']];
-      const insertEvent=db.prepare('INSERT INTO person_events(tree_id,person_id,event_type,event_date,event_place,description) VALUES(?,?,?,?,?,?)');
+      const insertEvent=db.prepare('INSERT INTO person_events(tree_id,person_id,event_type,event_date,event_place,description) SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM person_events WHERE tree_id=? AND person_id=? AND event_type=? AND COALESCE(event_date,\'\')=COALESCE(?,\'\') AND COALESCE(event_place,\'\')=COALESCE(?,\'\') AND COALESCE(description,\'\')=COALESCE(?,\'\'))');
       for(const [tag,label] of importedEvents)for(const ev of indi.children.filter(x=>x.tag===tag)){
-        insertEvent.run(treeId,personId,tag==='EVEN'?(gedValue(ev,'TYPE')||label):label,gedcomDateToIso(gedValue(ev,'DATE')),gedValue(ev,'PLAC')||null,gedValue(ev,'NOTE'));
+        const eventType=tag==='EVEN'?(gedValue(ev,'TYPE')||label):label,eventDate=gedcomDateToIso(gedValue(ev,'DATE')),eventPlace=gedValue(ev,'PLAC')||null,eventNote=gedValue(ev,'NOTE');
+        insertEvent.run(treeId,personId,eventType,eventDate,eventPlace,eventNote,treeId,personId,eventType,eventDate,eventPlace,eventNote);
       }
       if(indi.pointer)idMap.set(indi.pointer,personId);
     }
