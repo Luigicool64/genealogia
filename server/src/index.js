@@ -518,9 +518,10 @@ app.post('/api/v1/trees/:treeId/gedcom/import',auth,(req,res)=>{
     db.exec('BEGIN');
     for(const indi of individuals){
       const name=gedValue(indi,'NAME'),parts=name.match(/^(.*?)\s*\/(.*?)\/?(?:\s.*)?$/);
-      const givenNames=(parts?.[1]||name.replaceAll('/',' ')).trim().split(/\\s+/).filter(Boolean),first=givenNames[0]||'Inconnu',second=givenNames[1]||'',third=givenNames.slice(2).join(' '),last=(parts?.[2]||'').trim()||'Inconnu';
+      const givenNames=(parts?.[1]||name.replaceAll('/',' ')).trim().split(/\s+/).filter(Boolean),first=givenNames[0]||'Inconnu',second=givenNames[1]||'',third=givenNames.slice(2).join(' '),last=(parts?.[2]||'').trim()||'Inconnu';
       const marriedNameNode=indi.children?.find(node=>node.tag==='NAME'&&node.children?.some(child=>child.tag==='TYPE'&&child.value.toLowerCase()==='married'));
-      const marriedNameParts=marriedNameNode?.value?.match(/\\/(.*?)\\//),maritalName=(marriedNameParts?.[1]||'').trim();
+      const marriedNameParts=marriedNameNode ? marriedNameNode.value.match(/\/(.*?)\//) : null;
+      const maritalName=marriedNameParts ? marriedNameParts[1].trim() : '';
       const birth=gedEvent(indi,'BIRT'),death=gedEvent(indi,'DEAT'),sex=gedValue(indi,'SEX').toUpperCase();
       const candidate=existing.find(p=>p.first_name.toLowerCase()===first.toLowerCase()&&p.last_name.toLowerCase()===last.toLowerCase()&&(p.birth_date||null)===(birth.date||null));
       if(candidate&&maritalName&&!candidate.marital_name){db.prepare('UPDATE people SET marital_name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(maritalName,candidate.id);candidate.marital_name=maritalName;}
