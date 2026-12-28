@@ -197,6 +197,51 @@ app.delete('/api/v1/trees/:treeId/sources/:sourceId',auth,(req,res)=>{
 });
 
 
+app.get('/api/v1/trees/:treeId/citations',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  res.json(db.prepare(`SELECT c.*,p.first_name,p.last_name,s.title AS source_title,s.source_type,s.repository,s.reference,s.url,
+      pe.event_type AS person_event_type,pe.event_date AS person_event_date,
+      fe.event_type AS family_event_type,fe.event_date AS family_event_date
+    FROM source_citations c
+    JOIN people p ON p.id=c.person_id
+    JOIN sources s ON s.id=c.source_id
+    LEFT JOIN person_events pe ON pe.id=c.person_event_id
+    LEFT JOIN family_events fe ON fe.id=c.family_event_id
+    WHERE c.tree_id=? ORDER BY c.created_at DESC,c.id DESC`).all(req.params.treeId));
+});
+app.post('/api/v1/trees/:treeId/citations',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const c=req.body||{},treeId=req.params.treeId;
+  if(!c.person_id||!c.source_id||!c.claim_label?.trim())return res.status(400).json({error:'Personne, source et information justifiée obligatoires'});
+  if(!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(c.person_id,treeId))return res.status(400).json({error:'Personne inconnue dans cet arbre'});
+  if(!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(c.source_id,treeId))return res.status(400).json({error:'Source inconnue dans cet arbre'});
+  if(c.person_event_id&&!db.prepare('SELECT id FROM person_events WHERE id=? AND person_id=? AND tree_id=?').get(c.person_event_id,c.person_id,treeId))return res.status(400).json({error:'Événement personnel non associé à cette personne'});
+  if(c.family_event_id&&!db.prepare('SELECT id FROM family_events WHERE id=? AND tree_id=?').get(c.family_event_id,treeId))return res.status(400).json({error:'Événement familial inconnu dans cet arbre'});
+  const evidence=['primaire','secondaire','indirecte'].includes(c.evidence_type)?c.evidence_type:'primaire';
+  const status=['à vérifier','corroborée','contradictoire','rejetée'].includes(c.verification_status)?c.verification_status:'à vérifier';
+  const result=db.prepare(`INSERT INTO source_citations(tree_id,person_id,person_event_id,family_event_id,source_id,claim_label,claim_value,evidence_type,verification_status,notes)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`).run(treeId,c.person_id,c.person_event_id||null,c.family_event_id||null,c.source_id,c.claim_label.trim(),c.claim_value||'',evidence,status,c.notes||'');
+  res.status(201).json(db.prepare('SELECT * FROM source_citations WHERE id=?').get(result.lastInsertRowid));
+});
+app.put('/api/v1/trees/:treeId/citations/:citationId',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const existing=db.prepare('SELECT * FROM source_citations WHERE id=? AND tree_id=?').get(req.params.citationId,req.params.treeId);
+  if(!existing)return res.status(404).json({error:'Citation introuvable'});
+  const c=req.body||{};
+  const status=['à vérifier','corroborée','contradictoire','rejetée'].includes(c.verification_status)?c.verification_status:existing.verification_status;
+  const notes=c.notes===undefined?existing.notes:String(c.notes);
+  db.prepare('UPDATE source_citations SET verification_status=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tree_id=?')
+    .run(status,notes,req.params.citationId,req.params.treeId);
+  res.json(db.prepare('SELECT * FROM source_citations WHERE id=? AND tree_id=?').get(req.params.citationId,req.params.treeId));
+});
+app.delete('/api/v1/trees/:treeId/citations/:citationId',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const result=db.prepare('DELETE FROM source_citations WHERE id=? AND tree_id=?').run(req.params.citationId,req.params.treeId);
+  if(!result.changes)return res.status(404).json({error:'Citation introuvable'});
+  res.status(204).end();
+});
+
+
 const gedcomDateToIso = value => {
   const match=String(value||'').trim().match(/^(?:ABT |BEF |AFT |EST )?(\d{1,2})? ?([A-Z]{3})? ?(\d{4})$/i);
   if(!match)return /^\d{4}$/.test(String(value||'').trim())?String(value).trim()+'-01-01':null;
