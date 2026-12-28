@@ -318,7 +318,7 @@ app.put('/api/v1/trees/:treeId/places',auth,(req,res)=>{
     return res.status(400).json({error:'Coordonnées invalides : latitude entre -90 et 90, longitude entre -180 et 180'});
   db.prepare(`INSERT INTO place_coordinates(tree_id,place_name,latitude,longitude,display_name,geocoding_source)
     VALUES(?,?,?,?,?,?)
-    ON CONFLICT(tree_id,place_name) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude,
+    ON CONFLICT(tree_id,place_name COLLATE NOCASE) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude,
     display_name=excluded.display_name,geocoding_source=excluded.geocoding_source,updated_at=CURRENT_TIMESTAMP`)
     .run(treeId,placeName,latitude,longitude,displayName,source);
   res.json(db.prepare('SELECT id,place_name,latitude,longitude,display_name,geocoding_source,updated_at FROM place_coordinates WHERE tree_id=? AND place_name=?').get(treeId,placeName));
