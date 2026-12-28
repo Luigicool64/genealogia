@@ -91,6 +91,25 @@ CREATE TABLE IF NOT EXISTS person_events (
 );
 CREATE INDEX IF NOT EXISTS idx_person_events_person ON person_events(person_id);
 CREATE INDEX IF NOT EXISTS idx_sources_person ON sources(person_id);
+CREATE TABLE IF NOT EXISTS family_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  event_date TEXT,
+  event_place TEXT,
+  description TEXT DEFAULT '',
+  source_id INTEGER REFERENCES sources(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS family_event_people (
+  event_id INTEGER NOT NULL REFERENCES family_events(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'participant',
+  PRIMARY KEY(event_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS idx_family_events_tree ON family_events(tree_id,event_date);
+CREATE INDEX IF NOT EXISTS idx_family_event_people_person ON family_event_people(person_id);
+
 `);
 
 export default db;
