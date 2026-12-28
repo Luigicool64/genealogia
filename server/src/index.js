@@ -242,6 +242,7 @@ app.delete('/api/v1/trees/:treeId/citations/:citationId',auth,(req,res)=>{
 });
 
 
+const fullNameForAnomaly = person => [person?.first_name,person?.last_name].filter(Boolean).join(' ')||'Cette personne';
 const anomalyDate = value => {
   const match=String(value||'').trim().match(/^(\\d{4})(?:-(\\d{2})(?:-(\\d{2}))?)?/);
   if(!match)return null;
@@ -313,7 +314,7 @@ app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
 app.put('/api/v1/trees/:treeId/anomalies/:fingerprint',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
-  const fingerprint=decodeURIComponent(req.params.fingerprint);
+  const fingerprint=req.params.fingerprint;
   const status=['open','resolved','dismissed'].includes(req.body?.status)?req.body.status:'open';
   const notes=String(req.body?.notes||'').slice(0,4000);
   db.prepare(`INSERT INTO genealogy_anomaly_reviews(tree_id,fingerprint,status,notes) VALUES(?,?,?,?)
