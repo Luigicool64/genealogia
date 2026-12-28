@@ -188,7 +188,7 @@ app.get('/api/v1/trees/:treeId/duplicate-candidates',auth,(req,res)=>{
     if(sharedParent){score+=15;reasons.push('Au moins un parent commun enregistré')}
     if(a.gender!=='unknown'&&b.gender!=='unknown'&&a.gender!==b.gender){score-=20;reasons.push('Genre renseigné différent')}
     if(!givenMatch&&!exactBirth&&!sameBirthYear)score-=20;
-    if(score>=45)candidates.push({score,person_a:a,person_b:b,reasons});
+    if(score>=45)candidates.push({score:Math.min(100,score),person_a:a,person_b:b,reasons});
   }
   candidates.sort((a,b)=>b.score-a.score||a.person_a.id-b.person_a.id);
   res.json({scanned:people.length,total:candidates.length,candidates:candidates.slice(0,200),truncated:candidates.length>200});
