@@ -47,6 +47,7 @@ export default function App(){
  const [allPersonEvents,setAllPersonEvents]=useState([]),[placeCoordinates,setPlaceCoordinates]=useState([]),[geocodingPlace,setGeocodingPlace]=useState(''),[mapMessage,setMapMessage]=useState('');
  const blankHistoricalPlace={place_name:'',place_type:'commune',country:'France',parent_place_id:'',alternate_names:'',valid_from:'',valid_to:'',notes:'',source_id:'',latitude:'',longitude:''};
  const [historicalPlaces,setHistoricalPlaces]=useState([]),[historicalPlaceDraft,setHistoricalPlaceDraft]=useState(blankHistoricalPlace),[editingHistoricalPlaceId,setEditingHistoricalPlaceId]=useState(null),[historicalPlaceSearch,setHistoricalPlaceSearch]=useState('');
+ const [historicalPlaceTypeFilter,setHistoricalPlaceTypeFilter]=useState('all');
  const blankHistoricalChange={from_place_id:'',to_place_id:'',change_type:'renamed',effective_date:'',notes:'',source_id:''};
  const [historicalPlaceChanges,setHistoricalPlaceChanges]=useState([]),[historicalChangeDraft,setHistoricalChangeDraft]=useState(blankHistoricalChange);
  const [atlasCentury,setAtlasCentury]=useState('all'),[atlasPersonId,setAtlasPersonId]=useState('all'),[atlasGeneration,setAtlasGeneration]=useState('all'),[atlasBranchId,setAtlasBranchId]=useState('all');
@@ -206,7 +207,6 @@ export default function App(){
   if(current)cycle=true;
   return {chain,cycle,label:chain.map(item=>item.place_name).join(' · ')};
  };
- const [historicalPlaceTypeFilter,setHistoricalPlaceTypeFilter]=useState('all');
  const filteredHistoricalPlaces=historicalPlaces.filter(place=>(historicalPlaceTypeFilter==='all'||place.place_type===historicalPlaceTypeFilter)&&[place.place_name,place.country,place.alternate_names,place.notes,historicalPlaceHierarchy(place).label].join(' ').toLocaleLowerCase('fr').includes(historicalPlaceSearch.toLocaleLowerCase('fr')));
  const savePlaceCoordinates=async(place,latitude,longitude,displayName='',source='manual')=>{
   if(!active)return;
