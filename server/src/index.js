@@ -9,7 +9,7 @@ import db from './database.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const JWT_SECRET = process.env.JWT_SECRET || 'development-secret-change-me';
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {\n  throw new Error('JWT_SECRET doit être défini en production');\n}\nconst JWT_SECRET = process.env.JWT_SECRET || 'development-secret-change-me';
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
 app.use(express.json({ limit: '2mb' }));
