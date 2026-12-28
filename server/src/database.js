@@ -142,4 +142,24 @@ for (const [name,definition] of [
   if (!sourceColumns.has(name)) db.exec('ALTER TABLE sources ADD COLUMN '+name+' '+definition);
 }
 
+
+CREATE TABLE IF NOT EXISTS source_citations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  person_event_id INTEGER REFERENCES person_events(id) ON DELETE SET NULL,
+  family_event_id INTEGER REFERENCES family_events(id) ON DELETE SET NULL,
+  source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  claim_label TEXT NOT NULL,
+  claim_value TEXT DEFAULT '',
+  evidence_type TEXT NOT NULL DEFAULT 'primaire' CHECK(evidence_type IN ('primaire','secondaire','indirecte')),
+  verification_status TEXT NOT NULL DEFAULT 'à vérifier' CHECK(verification_status IN ('à vérifier','corroborée','contradictoire','rejetée')),
+  notes TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_source_citations_person ON source_citations(tree_id,person_id);
+CREATE INDEX IF NOT EXISTS idx_source_citations_source ON source_citations(source_id);
+CREATE INDEX IF NOT EXISTS idx_source_citations_family_event ON source_citations(family_event_id);
+
 export default db;
