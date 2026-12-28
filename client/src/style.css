@@ -136,3 +136,20 @@
 .tree-board-tools .secondary{white-space:nowrap}
 @media(max-width:720px){.tree-board-head{align-items:flex-start;gap:12px;flex-direction:column}.tree-board-tools{width:100%}.tree-graph-scroll{padding:14px 8px 20px}}
 @media print{.tree-board-tools,.tree-help,.sidebar,.topbar,.hero,.stats,.section-heading,.toolbar{display:none!important}.tree-board{overflow:visible;border:0}.tree-graph-scroll{overflow:visible}.tree-graph-canvas{transform:scale(.75);transform-origin:top left}.tree-graph-lines{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+
+
+/* Portraits et galeries familiales */
+.person-avatar,.detail-avatar{overflow:hidden;flex-shrink:0}
+.person-avatar img,.detail-avatar img{width:100%;height:100%;display:block;object-fit:cover;border-radius:inherit}
+.person-avatar span,.detail-avatar span{display:grid;place-items:center;width:100%;height:100%}
+.person-photo-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:13px;margin-top:12px}
+.person-photo-item{margin:0;min-width:0;border:1px solid #e6e9e1;border-radius:11px;overflow:hidden;background:#fff}
+.person-photo-item>img,.photo-loading{width:100%;height:145px;object-fit:cover;display:grid;place-items:center;background:#f0f2ed;color:#879184}
+.person-photo-item figcaption{padding:9px;display:grid;gap:5px}
+.person-photo-item figcaption b{font-size:12px;overflow-wrap:anywhere}
+.person-photo-item figcaption small{font-size:10px;color:#879184}
+.person-photo-item figcaption>div{display:flex;align-items:center;gap:6px}
+.person-photo-item figcaption .secondary{padding:6px 9px;font-size:10px}
+.portrait-checkbox{display:flex!important;align-items:center;gap:9px;padding:10px 12px;border:1px solid #dfe7dc;border-radius:9px;background:#f7f9f5}
+.portrait-checkbox input{width:auto;margin:0;accent-color:#49664e}
+@media(max-width:600px){.person-photo-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.person-photo-item>img,.photo-loading{height:125px}}
