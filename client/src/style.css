@@ -178,3 +178,30 @@
 .surname-lineage-list button:hover{border-color:#9caf96;background:#f8faf6}
 .surname-lineage-list button b{font-size:12px}
 .surname-lineage-list button small{font-size:10px;color:#7c8878}
+
+
+/* Tableau de bord des analyses généalogiques */
+.genealogy-insights{margin:28px 0;padding:22px;border:1px solid #e4e9e1;border-radius:16px;background:#fff;box-shadow:0 8px 26px rgba(39,59,39,.035)}
+.genealogy-insights>.section-heading{align-items:flex-start;margin-bottom:17px}
+.genealogy-insights>.section-heading .muted{margin:5px 0 0;font-size:12px}
+.insight-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.insight-metrics article{display:grid;gap:5px;padding:14px;border:1px solid #e8ece5;border-radius:11px;background:#fafbf9}
+.insight-metrics article b{font:700 25px Arial,sans-serif;color:#3f6347}
+.insight-metrics article span{font-size:11px;color:#778477}
+.insight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.insight-card{min-width:0;padding:15px;border:1px solid #e8ece5;border-radius:12px;background:#fff}
+.insight-card h3{margin:0 0 10px;color:#3c563f;font:600 15px Arial,sans-serif}
+.insight-card>.muted{font-size:10px;line-height:1.5;color:#788477}
+.insight-table{display:grid;gap:0;margin:12px 0;overflow:auto}
+.insight-table-row{display:grid;grid-template-columns:.6fr 1fr 1fr 1fr;gap:8px;padding:8px 5px;border-bottom:1px solid #edf0ea;font-size:11px}
+.insight-table-row.header{font-weight:700;color:#66755f;background:#f7f9f5}
+.insight-list-row{display:grid;gap:4px;padding:9px 0;border-bottom:1px solid #edf0ea}
+.insight-list-row b{font-size:12px;color:#3d4d3d}
+.insight-list-row small{font-size:10px;color:#7a8778;overflow-wrap:anywhere}
+.insight-list-row button{justify-self:start;border:0;background:transparent;color:#587b59;font-size:11px;padding:2px 0;cursor:pointer}
+.insight-list-row.compact{padding:7px 0}
+.bar-row{position:relative;display:flex;justify-content:space-between;gap:8px;overflow:hidden;padding:7px 9px;margin:5px 0;border-radius:6px;background:#f4f7f1;font-size:11px}
+.bar-row span,.bar-row b{position:relative;z-index:1}
+.bar-row i{position:absolute;inset:0 auto 0 0;background:#e4ecdf;opacity:.85}
+.insight-warning{padding:8px 10px;border-radius:7px;background:#fff6e8;color:#8a622d;font-size:11px}
+@media(max-width:760px){.insight-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.insight-grid{grid-template-columns:1fr}.genealogy-insights{padding:14px}}
