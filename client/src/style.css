@@ -473,3 +473,17 @@ input:focus,textarea:focus,select:focus{
 @media(max-width:440px){.timeline-filters{grid-template-columns:1fr}}
 
 .import-preview{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:14px 0;padding:16px 18px;border:1px solid var(--line,#dce5d8);border-radius:12px;background:var(--surface,#fff)}.import-preview p{margin:6px 0 0}.import-preview .heading-actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:620px){.import-preview{align-items:stretch}.import-preview .heading-actions{width:100%}.import-preview .heading-actions button{flex:1}}
+
+
+.import-preview-wide{display:grid;gap:18px;align-items:stretch}
+.csv-mapping,.csv-field-selection,.csv-duplicate-mode{padding:14px;border:1px solid var(--line,#dce5d8);border-radius:10px;background:var(--surface,#fff)}
+.csv-mapping h3,.csv-field-selection h3,.csv-duplicate-mode h3{margin:0 0 8px;font-size:14px}
+.csv-mapping-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.csv-map-field{display:grid;gap:5px;font-size:12px;font-weight:600}
+.csv-map-field select{width:100%;min-width:0;padding:9px;border:1px solid var(--line,#dce5d8);border-radius:7px;background:var(--surface,#fff);color:inherit}
+.csv-field-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.csv-field-grid label,.csv-duplicate-mode label{display:flex;align-items:center;gap:8px;font-size:12px}
+.csv-duplicate-mode{display:grid;gap:10px}
+.csv-duplicate-mode p{margin:0}
+@media(max-width:850px){.csv-mapping-grid,.csv-field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.csv-mapping-grid,.csv-field-grid{grid-template-columns:1fr}.import-preview-wide{padding:12px}}
