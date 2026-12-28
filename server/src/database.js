@@ -227,6 +227,26 @@ CREATE INDEX IF NOT EXISTS idx_historical_places_tree ON historical_places(tree_
 CREATE INDEX IF NOT EXISTS idx_historical_places_parent ON historical_places(parent_place_id);
 `);
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS historical_place_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  from_place_id INTEGER NOT NULL REFERENCES historical_places(id) ON DELETE CASCADE,
+  to_place_id INTEGER NOT NULL REFERENCES historical_places(id) ON DELETE CASCADE,
+  change_type TEXT NOT NULL DEFAULT 'renamed',
+  effective_date TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  source_id INTEGER REFERENCES sources(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK(change_type IN ('creation','abolition','merger','split','renamed','department_change','boundary_change')),
+  CHECK(from_place_id <> to_place_id)
+);
+CREATE INDEX IF NOT EXISTS idx_historical_place_changes_tree_date ON historical_place_changes(tree_id,effective_date);
+CREATE INDEX IF NOT EXISTS idx_historical_place_changes_from ON historical_place_changes(from_place_id);
+CREATE INDEX IF NOT EXISTS idx_historical_place_changes_to ON historical_place_changes(to_place_id);
+`);
+
+
 const personColumns=new Set(db.prepare('PRAGMA table_info(people)').all().map(column=>column.name));
 if(!personColumns.has('second_name'))db.exec("ALTER TABLE people ADD COLUMN second_name TEXT NOT NULL DEFAULT ''");
 if(!personColumns.has('third_name'))db.exec("ALTER TABLE people ADD COLUMN third_name TEXT NOT NULL DEFAULT ''");
