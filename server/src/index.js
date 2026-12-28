@@ -119,6 +119,45 @@ app.delete('/api/v1/trees/:treeId/people/:personId/events/:eventId',auth,(req,re
   if(!result.changes)return res.status(404).json({error:'Événement introuvable'});
   res.status(204).end();
 });
+
+app.get('/api/v1/trees/:treeId/family-events',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const events=db.prepare(`SELECT e.*,s.title AS source_title,s.url AS source_url,s.reference AS source_reference
+    FROM family_events e LEFT JOIN sources s ON s.id=e.source_id
+    WHERE e.tree_id=? ORDER BY e.event_date IS NULL,e.event_date,e.id`).all(req.params.treeId);
+  const participants=db.prepare(`SELECT fp.event_id,fp.person_id,fp.role,p.first_name,p.last_name
+    FROM family_event_people fp JOIN people p ON p.id=fp.person_id
+    WHERE fp.event_id IN (SELECT id FROM family_events WHERE tree_id=?) ORDER BY p.last_name,p.first_name`).all(req.params.treeId);
+  res.json(events.map(event=>({...event,participants:participants.filter(p=>p.event_id===event.id)})));
+});
+app.post('/api/v1/trees/:treeId/family-events',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const e=req.body||{},participants=Array.isArray(e.participants)?e.participants:[];
+  if(!e.event_type?.trim())return res.status(400).json({error:'Le type d’événement est obligatoire'});
+  if(!participants.length)return res.status(400).json({error:'Associez au moins une personne à cet événement'});
+  if(e.source_id&&!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(e.source_id,req.params.treeId))return res.status(400).json({error:'Source inconnue dans cet arbre'});
+  const unique=[...new Map(participants.map(p=>[Number(p.person_id),{person_id:Number(p.person_id),role:String(p.role||'participant').trim().slice(0,80)}])).values()];
+  const ids=unique.map(p=>p.person_id);
+  const valid=db.prepare('SELECT COUNT(*) AS n FROM people WHERE tree_id=? AND id IN ('+ids.map(()=>'?').join(',')+')').get(req.params.treeId,...ids).n;
+  if(valid!==ids.length)return res.status(400).json({error:'Toutes les personnes doivent appartenir à cet arbre'});
+  db.exec('BEGIN');
+  try{
+    const result=db.prepare('INSERT INTO family_events(tree_id,event_type,event_date,event_place,description,source_id) VALUES(?,?,?,?,?,?)')
+      .run(req.params.treeId,e.event_type.trim(),e.event_date||null,e.event_place||null,e.description||'',e.source_id||null);
+    const add=db.prepare('INSERT INTO family_event_people(event_id,person_id,role) VALUES(?,?,?)');
+    unique.forEach(p=>add.run(result.lastInsertRowid,p.person_id,p.role));
+    db.exec('COMMIT');
+    const event=db.prepare('SELECT * FROM family_events WHERE id=?').get(result.lastInsertRowid);
+    const people=db.prepare('SELECT fp.person_id,fp.role,p.first_name,p.last_name FROM family_event_people fp JOIN people p ON p.id=fp.person_id WHERE fp.event_id=?').all(result.lastInsertRowid);
+    res.status(201).json({...event,participants:people});
+  }catch(error){db.exec('ROLLBACK');throw error;}
+});
+app.delete('/api/v1/trees/:treeId/family-events/:eventId',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const result=db.prepare('DELETE FROM family_events WHERE id=? AND tree_id=?').run(req.params.eventId,req.params.treeId);
+  if(!result.changes)return res.status(404).json({error:'Événement familial introuvable'});
+  res.status(204).end();
+});
 app.get('/api/v1/trees/:treeId/sources',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id)) return res.status(404).json({error:'Arbre introuvable'});
   res.json(db.prepare('SELECT * FROM sources WHERE tree_id=? ORDER BY created_at DESC').all(req.params.treeId));
