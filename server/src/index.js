@@ -591,7 +591,7 @@ app.post('/api/v1/trees/:treeId/historical-place-changes',auth,(req,res)=>{
   const type=['creation','abolition','merger','split','renamed','department_change','boundary_change'].includes(body.change_type)?body.change_type:'renamed';
   const date=String(body.effective_date||'').trim().slice(0,40),notes=String(body.notes||'').trim().slice(0,5000),sourceId=body.source_id?Number(body.source_id):null;
   if(!Number.isSafeInteger(fromId)||!Number.isSafeInteger(toId)||fromId===toId)return res.status(400).json({error:'Sélectionnez deux lieux différents'});
-  if(!date||!/(?:^|\\D)(?:1[0-9]{3}|20[0-9]{2})(?:$|\\D)/.test(date))return res.status(400).json({error:'La date doit contenir une année valide'});
+  if(!date||!/(?:^|\D)(?:1[0-9]{3}|20[0-9]{2})(?:$|\D)/.test(date))return res.status(400).json({error:'La date doit contenir une année valide'});
   const from=db.prepare('SELECT id FROM historical_places WHERE id=? AND tree_id=?').get(fromId,treeId),to=db.prepare('SELECT id FROM historical_places WHERE id=? AND tree_id=?').get(toId,treeId);
   if(!from||!to)return res.status(400).json({error:'Les deux lieux doivent appartenir à cet arbre'});
   if(sourceId&&!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,treeId))return res.status(400).json({error:'La source documentaire est invalide'});
