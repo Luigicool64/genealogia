@@ -82,8 +82,22 @@ app.put('/api/v1/trees/:treeId/people/:personId',auth,(req,res)=>{
   if(!existing) return res.status(404).json({error:'Personne introuvable'});
   const fields=['first_name','last_name','birth_date','birth_place','death_date','death_place','gender','biography','photo_url'];
   const values=fields.map(k=>p[k]===undefined?existing[k]:p[k]);
+  const changedFields=fields.filter((field,index)=>String(existing[field]??'')!==String(values[index]??''));
+  const beforeData=Object.fromEntries(fields.map(field=>[field,existing[field]]));
   db.prepare(`UPDATE people SET ${fields.map(k=>k+'=?').join(',')},updated_at=CURRENT_TIMESTAMP WHERE id=? AND tree_id=?`).run(...values,req.params.personId,req.params.treeId);
-  res.json(db.prepare('SELECT * FROM people WHERE id=?').get(req.params.personId));
+  const updated=db.prepare('SELECT * FROM people WHERE id=?').get(req.params.personId);
+  if(changedFields.length){
+    const afterData=Object.fromEntries(fields.map(field=>[field,updated[field]]));
+    db.prepare('INSERT INTO person_change_history(tree_id,person_id,changed_by,changed_fields,before_data,after_data) VALUES(?,?,?,?,?,?)')
+      .run(req.params.treeId,req.params.personId,req.user.id,JSON.stringify(changedFields),JSON.stringify(beforeData),JSON.stringify(afterData));
+  }
+  res.json(updated);
+});
+app.get('/api/v1/trees/:treeId/people/:personId/history',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  if(!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(req.params.personId,req.params.treeId))return res.status(404).json({error:'Personne introuvable'});
+  const rows=db.prepare('SELECT id,changed_by,changed_fields,before_data,after_data,created_at FROM person_change_history WHERE tree_id=? AND person_id=? ORDER BY id DESC LIMIT 50').all(req.params.treeId,req.params.personId);
+  res.json(rows.map(row=>({...row,changed_fields:JSON.parse(row.changed_fields),before_data:JSON.parse(row.before_data),after_data:JSON.parse(row.after_data)})));
 });
 app.delete('/api/v1/trees/:treeId/people/:personId',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id)) return res.status(404).json({error:'Arbre introuvable'});
