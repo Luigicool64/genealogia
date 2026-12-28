@@ -565,6 +565,10 @@ app.put('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
 app.delete('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
   const treeId=Number(req.params.treeId),placeId=Number(req.params.placeId);
   if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  db.prepare('UPDATE people SET birth_historical_place_id=NULL WHERE tree_id=? AND birth_historical_place_id=?').run(treeId,placeId);
+  db.prepare('UPDATE people SET death_historical_place_id=NULL WHERE tree_id=? AND death_historical_place_id=?').run(treeId,placeId);
+  db.prepare('UPDATE person_events SET historical_place_id=NULL WHERE tree_id=? AND historical_place_id=?').run(treeId,placeId);
+  db.prepare('UPDATE family_events SET historical_place_id=NULL WHERE tree_id=? AND historical_place_id=?').run(treeId,placeId);
   const result=db.prepare('DELETE FROM historical_places WHERE id=? AND tree_id=?').run(placeId,treeId);
   if(!result.changes)return res.status(404).json({error:'Lieu introuvable'});
   res.json({message:'Lieu supprimé'});
@@ -841,6 +845,18 @@ app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
     for(const place of rows('historical_places')){
       const newId=mapped(maps.historical_places,place.id),parentId=mapped(maps.historical_places,place.parent_place_id);
       if(newId&&parentId)db.prepare('UPDATE historical_places SET parent_place_id=? WHERE id=? AND tree_id=?').run(parentId,newId,newTreeId);
+    }
+    for(const person of rows('people')){
+      const newId=mapped(maps.people,person.id),birthPlaceId=mapped(maps.historical_places,person.birth_historical_place_id),deathPlaceId=mapped(maps.historical_places,person.death_historical_place_id);
+      if(newId)db.prepare('UPDATE people SET birth_historical_place_id=?,death_historical_place_id=? WHERE id=? AND tree_id=?').run(birthPlaceId,deathPlaceId,newId,newTreeId);
+    }
+    for(const event of rows('person_events')){
+      const newId=mapped(maps.person_events,event.id),placeId=mapped(maps.historical_places,event.historical_place_id);
+      if(newId)db.prepare('UPDATE person_events SET historical_place_id=? WHERE id=? AND tree_id=?').run(placeId,newId,newTreeId);
+    }
+    for(const event of rows('family_events')){
+      const newId=mapped(maps.family_events,event.id),placeId=mapped(maps.historical_places,event.historical_place_id);
+      if(newId)db.prepare('UPDATE family_events SET historical_place_id=? WHERE id=? AND tree_id=?').run(placeId,newId,newTreeId);
     }
     if(data.tree_layout?.layout_json){
       insert('tree_layouts',['tree_id','layout_json','updated_at'],[newTreeId,data.tree_layout.layout_json,data.tree_layout.updated_at||new Date().toISOString()]);
