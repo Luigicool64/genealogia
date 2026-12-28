@@ -573,3 +573,10 @@ input:focus,textarea:focus,select:focus{
 .historical-change-item small{color:var(--muted,#777)}
 .historical-change-item p{margin:4px 0;overflow-wrap:anywhere}
 @media(max-width:700px){.historical-change-heading{flex-direction:column}.historical-change-form{grid-template-columns:1fr}.historical-change-notes,.historical-change-form .heading-actions{grid-column:auto}.historical-change-item{grid-template-columns:1fr auto;gap:7px}.historical-change-item time{grid-column:1/-1}}
+
+
+.historical-place-type-filter{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--muted,#777)}
+.historical-place-type-filter select{min-width:145px;max-width:210px}
+.historical-place-hierarchy{display:block;color:var(--muted,#777);overflow-wrap:anywhere}
+.historical-place-hierarchy::first-letter{font-weight:700}
+@media(max-width:700px){.historical-place-type-filter{width:100%;justify-content:space-between}.historical-place-type-filter select{flex:1;max-width:none}}
