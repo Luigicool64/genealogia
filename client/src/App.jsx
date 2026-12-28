@@ -23,7 +23,7 @@ function buildGenerations(people,relationships){
 export default function App(){
  const [user,setUser]=useState(()=>{try{return JSON.parse(localStorage.getItem('genealogia_user'))}catch{return null}});
  const [trees,setTrees]=useState([]),[active,setActive]=useState(null),[people,setPeople]=useState([]),[relationships,setRelationships]=useState([]),[sources,setSources]=useState([]),[citations,setCitations]=useState([]),[anomalies,setAnomalies]=useState([]);
- const [query,setQuery]=useState(''),[modal,setModal]=useState(''),[selected,setSelected]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [query,setQuery]=useState(''),[modal,setModal]=useState(''),[selected,setSelected]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false); const [page,setPage]=useState('tree');
  const [auth,setAuth]=useState({email:'',password:'',displayName:'',mode:'login'});
  const [treeName,setTreeName]=useState('Ma famille'),[person,setPerson]=useState(blankPerson),[editingPersonId,setEditingPersonId]=useState(null),[source,setSource]=useState(blankSource),[sourcePerson,setSourcePerson]=useState(null),[editingSourceId,setEditingSourceId]=useState(null);
  const [link,setLink]=useState({person_id:'',related_person_id:'',relationship_type:'parent',start_date:'',end_date:'',notes:''}),[gedcomSummary,setGedcomSummary]=useState('');
