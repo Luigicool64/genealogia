@@ -27,7 +27,7 @@ function parseCsvDocument(text){
  row.push(cell);if(row.some(value=>value.trim()))rows.push(row);
  if(rows.length<2)throw new Error('Le CSV doit contenir une ligne d’en-têtes et au moins une personne');
  const headers=rows.shift().map(value=>value.trim());
- return rows.map(values=>Object.fromEntries(headers.map((header,index)=>[header,String(values[index]??'').trim()])));
+ return {headers,rows:rows.map(values=>Object.fromEntries(headers.map((header,index)=>[header,String(values[index]??'').trim()]))) };
 }
 
 export default function App(){
@@ -37,7 +37,7 @@ export default function App(){
  const [timelinePersonId,setTimelinePersonId]=useState('all'),[timelineType,setTimelineType]=useState('all'),[timelineCentury,setTimelineCentury]=useState('all');
  const [auth,setAuth]=useState({email:'',password:'',displayName:'',mode:'login'});
  const [treeName,setTreeName]=useState('Ma famille'),[person,setPerson]=useState(blankPerson),[editingPersonId,setEditingPersonId]=useState(null),[source,setSource]=useState(blankSource),[sourcePerson,setSourcePerson]=useState(null),[editingSourceId,setEditingSourceId]=useState(null);
- const [link,setLink]=useState({person_id:'',related_person_id:'',relationship_type:'parent',start_date:'',end_date:'',notes:''}),[gedcomSummary,setGedcomSummary]=useState(''),[jsonBackup,setJsonBackup]=useState(null),[jsonBackupPreview,setJsonBackupPreview]=useState(null);,[csvImportRows,setCsvImportRows]=useState([]),[csvImportPreview,setCsvImportPreview]=useState(null);
+ const [link,setLink]=useState({person_id:'',related_person_id:'',relationship_type:'parent',start_date:'',end_date:'',notes:''}),[gedcomSummary,setGedcomSummary]=useState(''),[jsonBackup,setJsonBackup]=useState(null),[jsonBackupPreview,setJsonBackupPreview]=useState(null),[csvImportRows,setCsvImportRows]=useState([]),[csvImportPreview,setCsvImportPreview]=useState(null),[csvImportHeaders,setCsvImportHeaders]=useState([]),[csvColumnMap,setCsvColumnMap]=useState({}),[csvSelectedFields,setCsvSelectedFields]=useState(['first_name','second_name','third_name','last_name','marital_name','gender','birth_date','birth_place','death_date','death_place','biography']),[csvDuplicateMode,setCsvDuplicateMode]=useState('skip');
  const [events,setEvents]=useState([]),[eventDraft,setEventDraft]=useState(blankEvent),[personHistory,setPersonHistory]=useState([]);
  const [familyEvents,setFamilyEvents]=useState([]),[familyDraft,setFamilyDraft]=useState(blankFamilyEvent),[familyPerson,setFamilyPerson]=useState(''),[familyRole,setFamilyRole]=useState('participant');
  const [archiveDocuments,setArchiveDocuments]=useState([]),[archiveDraft,setArchiveDraft]=useState(blankArchive),[citationDraft,setCitationDraft]=useState(blankCitation),[archivePreviews,setArchivePreviews]=useState({});
