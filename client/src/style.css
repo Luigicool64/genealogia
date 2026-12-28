@@ -553,3 +553,6 @@ input:focus,textarea:focus,select:focus{
 .family-map-legend span{display:inline-flex;align-items:center;gap:6px}
 .family-map-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#426d4c}
 .family-map-legend i.historical{background:#8061a8}
+
+
+.historical-linked-place{display:inline-flex!important;align-items:center;gap:5px;width:max-content;max-width:100%;margin-top:4px;padding:4px 8px;border:1px solid rgba(128,97,168,.24);border-radius:7px;background:rgba(128,97,168,.08);color:#654b88!important;font-size:11px!important;overflow-wrap:anywhere}
