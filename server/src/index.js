@@ -317,15 +317,16 @@ app.post('/api/v1/trees/:treeId/relationships',auth,(req,res)=>{
 app.get('/api/v1/trees/:treeId/people/:personId/events',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
   if(!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(req.params.personId,req.params.treeId))return res.status(404).json({error:'Personne introuvable'});
-  res.json(db.prepare('SELECT * FROM person_events WHERE tree_id=? AND person_id=? ORDER BY event_date IS NULL,event_date,id').all(req.params.treeId,req.params.personId));
+  res.json(db.prepare('SELECT pe.*,hp.place_name AS historical_place_name FROM person_events pe LEFT JOIN historical_places hp ON hp.id=pe.historical_place_id WHERE pe.tree_id=? AND pe.person_id=? ORDER BY pe.event_date IS NULL,pe.event_date,pe.id').all(req.params.treeId,req.params.personId));
 });
 app.post('/api/v1/trees/:treeId/people/:personId/events',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
   if(!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(req.params.personId,req.params.treeId))return res.status(404).json({error:'Personne introuvable'});
   const e=req.body||{};
   if(!e.event_type?.trim())return res.status(400).json({error:'Le type d’événement est obligatoire'});
-  const result=db.prepare('INSERT INTO person_events(tree_id,person_id,event_type,event_date,event_place,description) VALUES(?,?,?,?,?,?)')
-    .run(req.params.treeId,req.params.personId,e.event_type.trim(),e.event_date||null,e.event_place||null,e.description||'');
+  if(!historicalPlaceBelongsToTree(e.historical_place_id,req.params.treeId))return res.status(400).json({error:'Le lieu historique doit appartenir à cet arbre'});
+  const result=db.prepare('INSERT INTO person_events(tree_id,person_id,event_type,event_date,event_place,description,historical_place_id) VALUES(?,?,?,?,?,?,?)')
+    .run(req.params.treeId,req.params.personId,e.event_type.trim(),e.event_date||null,e.event_place||null,e.description||'',e.historical_place_id||null);
   res.status(201).json(db.prepare('SELECT * FROM person_events WHERE id=?').get(result.lastInsertRowid));
 });
 app.delete('/api/v1/trees/:treeId/people/:personId/events/:eventId',auth,(req,res)=>{
@@ -337,8 +338,8 @@ app.delete('/api/v1/trees/:treeId/people/:personId/events/:eventId',auth,(req,re
 
 app.get('/api/v1/trees/:treeId/family-events',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
-  const events=db.prepare(`SELECT e.*,s.title AS source_title,s.url AS source_url,s.reference AS source_reference
-    FROM family_events e LEFT JOIN sources s ON s.id=e.source_id
+  const events=db.prepare(`SELECT e.*,s.title AS source_title,s.url AS source_url,s.reference AS source_reference,hp.place_name AS historical_place_name
+    FROM family_events e LEFT JOIN sources s ON s.id=e.source_id LEFT JOIN historical_places hp ON hp.id=e.historical_place_id
     WHERE e.tree_id=? ORDER BY e.event_date IS NULL,e.event_date,e.id`).all(req.params.treeId);
   const participants=db.prepare(`SELECT fp.event_id,fp.person_id,fp.role,p.first_name,p.second_name,p.third_name,p.last_name,p.marital_name
     FROM family_event_people fp JOIN people p ON p.id=fp.person_id
@@ -351,18 +352,19 @@ app.post('/api/v1/trees/:treeId/family-events',auth,(req,res)=>{
   if(!e.event_type?.trim())return res.status(400).json({error:'Le type d’événement est obligatoire'});
   if(!participants.length)return res.status(400).json({error:'Associez au moins une personne à cet événement'});
   if(e.source_id&&!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(e.source_id,req.params.treeId))return res.status(400).json({error:'Source inconnue dans cet arbre'});
+  if(!historicalPlaceBelongsToTree(e.historical_place_id,req.params.treeId))return res.status(400).json({error:'Le lieu historique doit appartenir à cet arbre'});
   const unique=[...new Map(participants.map(p=>[Number(p.person_id),{person_id:Number(p.person_id),role:String(p.role||'participant').trim().slice(0,80)}])).values()];
   const ids=unique.map(p=>p.person_id);
   const valid=db.prepare('SELECT COUNT(*) AS n FROM people WHERE tree_id=? AND id IN ('+ids.map(()=>'?').join(',')+')').get(req.params.treeId,...ids).n;
   if(valid!==ids.length)return res.status(400).json({error:'Toutes les personnes doivent appartenir à cet arbre'});
   db.exec('BEGIN');
   try{
-    const result=db.prepare('INSERT INTO family_events(tree_id,event_type,event_date,event_place,description,source_id) VALUES(?,?,?,?,?,?)')
-      .run(req.params.treeId,e.event_type.trim(),e.event_date||null,e.event_place||null,e.description||'',e.source_id||null);
+    const result=db.prepare('INSERT INTO family_events(tree_id,event_type,event_date,event_place,description,source_id,historical_place_id) VALUES(?,?,?,?,?,?,?)')
+      .run(req.params.treeId,e.event_type.trim(),e.event_date||null,e.event_place||null,e.description||'',e.source_id||null,e.historical_place_id||null);
     const add=db.prepare('INSERT INTO family_event_people(event_id,person_id,role) VALUES(?,?,?)');
     unique.forEach(p=>add.run(result.lastInsertRowid,p.person_id,p.role));
     db.exec('COMMIT');
-    const event=db.prepare('SELECT * FROM family_events WHERE id=?').get(result.lastInsertRowid);
+    const event=db.prepare('SELECT e.*,hp.place_name AS historical_place_name FROM family_events e LEFT JOIN historical_places hp ON hp.id=e.historical_place_id WHERE e.id=?').get(result.lastInsertRowid);
     const people=db.prepare('SELECT fp.person_id,fp.role,p.first_name,p.second_name,p.third_name,p.last_name,p.marital_name FROM family_event_people fp JOIN people p ON p.id=fp.person_id WHERE fp.event_id=?').all(result.lastInsertRowid);
     res.status(201).json({...event,participants:people});
   }catch(error){db.exec('ROLLBACK');throw error;}
