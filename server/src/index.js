@@ -273,6 +273,13 @@ const comparePartialDates = (left,right) => {
   if(left.precision!=='day'||right.precision!=='day')return 0;
   return left.day===right.day?0:left.day<right.day?-1:1;
 };
+app.get('/api/v1/trees/:treeId/report-data',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const tree=db.prepare('SELECT id,name,created_at FROM trees WHERE id=?').get(treeId);
+  const personEvents=db.prepare('SELECT e.*,p.first_name,p.last_name FROM person_events e JOIN people p ON p.id=e.person_id WHERE e.tree_id=? ORDER BY e.event_date,e.id').all(treeId);
+  res.json({tree,person_events:personEvents});
+});
 app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
