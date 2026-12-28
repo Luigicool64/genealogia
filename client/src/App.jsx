@@ -86,8 +86,8 @@ export default function App(){
   const common=[...first.entries()].filter(([id])=>second.has(id)).map(([id,depthA])=>({person:people.find(p=>p.id===id),depthA,depthB:second.get(id)})).filter(item=>item.person).sort((a,b)=>(a.depthA+a.depthB)-(b.depthA+b.depthB)||Math.max(a.depthA,a.depthB)-Math.max(b.depthA,b.depthB));
   if(!common.length)return {target,common,label:'Aucun ancêtre commun identifié avec les filiations actuellement enregistrées.'};
   const closest=common[0];let label='';
-  if(closest.depthA===0)label=closest.depthB===1?'Parent':closest.depthB===2?'Grand-parent':'Ancêtre à '+closest.depthB+' générations';
-  else if(closest.depthB===0)label=closest.depthA===1?'Enfant':closest.depthA===2?'Petit-enfant':'Descendant à '+closest.depthA+' générations';
+  if(closest.depthA===0)label=closest.depthB===1?'Enfant':closest.depthB===2?'Petit-enfant':'Descendant à '+closest.depthB+' générations';
+  else if(closest.depthB===0)label=closest.depthA===1?'Parent':closest.depthA===2?'Grand-parent':'Ancêtre à '+closest.depthA+' générations';
   else{
    const removal=Math.abs(closest.depthA-closest.depthB),degree=Math.min(closest.depthA,closest.depthB)-2;
    if(closest.depthA===1&&closest.depthB===1)label='Frère / sœur (parent commun)';
