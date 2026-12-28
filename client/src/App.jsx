@@ -244,6 +244,21 @@ export default function App(){
  },[people,allPersonEvents,familyEvents]);
 
  const atlasNormalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr');
+ const resolvePlaceAtYear=(place,year)=>{
+  let current=place;const steps=[],seen=new Set();
+  if(!year)return {place:current,steps,ambiguous:false,candidates:[]};
+  for(let depth=0;depth<30;depth++){
+   if(seen.has(current.id))return {place:current,steps,ambiguous:true,candidates:[]};
+   seen.add(current.id);
+   const before=historicalPlaceChanges.filter(change=>change.to_place_id===current.id&&year<(Number(String(change.effective_date).match(/\\b(?:1[0-9]{3}|20[0-9]{2})\\b/)?.[0])||0)).sort((a,b)=>String(b.effective_date).localeCompare(String(a.effective_date)));
+   if(before.length===1){const previous=historicalPlaces.find(item=>item.id===before[0].from_place_id);if(previous){steps.push(before[0]);current=previous;continue;}}
+   const after=historicalPlaceChanges.filter(change=>change.from_place_id===current.id&&year>=(Number(String(change.effective_date).match(/\\b(?:1[0-9]{3}|20[0-9]{2})\\b/)?.[0])||9999));
+   if(after.length===1){const next=historicalPlaces.find(item=>item.id===after[0].to_place_id);if(next){steps.push(after[0]);current=next;continue;}}
+   if(after.length>1)return {place:current,steps,ambiguous:true,candidates:after.map(change=>historicalPlaces.find(item=>item.id===change.to_place_id)).filter(Boolean)};
+   break;
+  }
+  return {place:current,steps,ambiguous:false,candidates:[]};
+ };
  const resolveHistoricalPlace=(raw,date)=>{
   const key=atlasNormalize(raw).replace(/[^a-z0-9]/g,'');
   if(!key)return null;
@@ -255,11 +270,11 @@ export default function App(){
    if(!exact&&!alias)return null;
    const from=Number(String(place.valid_from||'').match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/)?.[0])||null;
    const to=Number(String(place.valid_to||'').match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/)?.[0])||null;
-   if(year&&((from&&year<from)||(to&&year>to)))return null;
    return {place,matchType:exact?'nom principal':'ancienne appellation',dateStatus:year?'période compatible':'date à vérifier',from,to,year,score:(exact?100:80)+(year?20:0)};
   }).filter(Boolean).sort((a,b)=>b.score-a.score);
   if(!matches.length)return null;
-  return {...matches[0],ambiguous:matches.length>1};
+  const best=matches[0],resolved=resolvePlaceAtYear(best.place,year);
+  return {...best,matchedPlace:best.place,place:resolved.place,territorySteps:resolved.steps,territoryCandidates:resolved.candidates,ambiguous:matches.length>1||resolved.ambiguous,dateStatus:resolved.steps.length?'territoire reconstitué selon les transformations':year&&((best.from&&year<best.from)||(best.to&&year>best.to))?'hors période renseignée':year?'période compatible':'date à vérifier'};
  };
 
  const atlasRoot=people.find(person=>String(person.id)===String(rootPersonId))||people.find(person=>person.id===selected?.id)||people[0]||null;
