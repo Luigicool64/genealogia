@@ -301,6 +301,28 @@ app.put('/api/v1/trees/:treeId/layout',auth,(req,res)=>{
     .run(treeId,JSON.stringify(clean));
   res.json({layout:clean,updated_at:db.prepare('SELECT updated_at FROM tree_layouts WHERE tree_id=?').get(treeId).updated_at});
 });
+app.get('/api/v1/trees/:treeId/places',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  res.json(db.prepare('SELECT id,place_name,latitude,longitude,display_name,geocoding_source,updated_at FROM place_coordinates WHERE tree_id=? ORDER BY place_name COLLATE NOCASE').all(treeId));
+});
+app.put('/api/v1/trees/:treeId/places',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const placeName=String(req.body?.place_name||'').trim().slice(0,250);
+  const latitude=Number(req.body?.latitude),longitude=Number(req.body?.longitude);
+  const displayName=String(req.body?.display_name||'').trim().slice(0,500);
+  const source=req.body?.geocoding_source==='openstreetmap'?'openstreetmap':'manual';
+  if(!placeName)return res.status(400).json({error:'Le nom du lieu est obligatoire'});
+  if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180)
+    return res.status(400).json({error:'Coordonnées invalides : latitude entre -90 et 90, longitude entre -180 et 180'});
+  db.prepare(`INSERT INTO place_coordinates(tree_id,place_name,latitude,longitude,display_name,geocoding_source)
+    VALUES(?,?,?,?,?,?)
+    ON CONFLICT(tree_id,place_name) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude,
+    display_name=excluded.display_name,geocoding_source=excluded.geocoding_source,updated_at=CURRENT_TIMESTAMP`)
+    .run(treeId,placeName,latitude,longitude,displayName,source);
+  res.json(db.prepare('SELECT id,place_name,latitude,longitude,display_name,geocoding_source,updated_at FROM place_coordinates WHERE tree_id=? AND place_name=?').get(treeId,placeName));
+});
 app.get('/api/v1/trees/:treeId/report-data',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
