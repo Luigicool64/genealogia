@@ -529,10 +529,12 @@ app.post('/api/v1/trees/:treeId/historical-places',auth,(req,res)=>{
   const country=String(body.country||'').trim().slice(0,120),alternateNames=String(body.alternate_names||'').trim().slice(0,2000);
   const validFrom=String(body.valid_from||'').trim().slice(0,40)||null,validTo=String(body.valid_to||'').trim().slice(0,40)||null;
   const notes=String(body.notes||'').trim().slice(0,5000),parentId=body.parent_place_id?Number(body.parent_place_id):null,sourceId=body.source_id?Number(body.source_id):null;
+  const latitude=body.latitude===''||body.latitude===undefined||body.latitude===null?null:Number(body.latitude),longitude=body.longitude===''||body.longitude===undefined||body.longitude===null?null:Number(body.longitude);
+  if((latitude===null)!==(longitude===null)||(latitude!==null&&(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180)))return res.status(400).json({error:'Les coordonnées doivent être valides et fournies ensemble'});
   if(!name)return res.status(400).json({error:'Le nom du lieu est obligatoire'});
   if(parentId!==null&&(!Number.isSafeInteger(parentId)||!db.prepare('SELECT id FROM historical_places WHERE id=? AND tree_id=?').get(parentId,treeId)))return res.status(400).json({error:'Le lieu parent est invalide'});
   if(sourceId!==null&&(!Number.isSafeInteger(sourceId)||!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,treeId)))return res.status(400).json({error:'La source documentaire est invalide'});
-  const result=db.prepare('INSERT INTO historical_places(tree_id,place_name,place_type,country,parent_place_id,alternate_names,valid_from,valid_to,notes,source_id) VALUES(?,?,?,?,?,?,?,?,?,?)').run(treeId,name,type,country,parentId,alternateNames,validFrom,validTo,notes,sourceId);
+  const result=db.prepare('INSERT INTO historical_places(tree_id,place_name,place_type,country,parent_place_id,alternate_names,valid_from,valid_to,notes,source_id,latitude,longitude) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(treeId,name,type,country,parentId,alternateNames,validFrom,validTo,notes,sourceId,latitude,longitude);
   res.status(201).json(db.prepare('SELECT * FROM historical_places WHERE id=?').get(Number(result.lastInsertRowid)));
 });
 app.put('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
@@ -543,14 +545,16 @@ app.put('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
   const body=req.body||{},name=String(body.place_name||'').trim().slice(0,250);
   const type=['country','region','department','commune','parish','locality','other'].includes(body.place_type)?body.place_type:'commune';
   const parentId=body.parent_place_id?Number(body.parent_place_id):null,sourceId=body.source_id?Number(body.source_id):null;
+  const latitude=body.latitude===''||body.latitude===undefined||body.latitude===null?null:Number(body.latitude),longitude=body.longitude===''||body.longitude===undefined||body.longitude===null?null:Number(body.longitude);
+  if((latitude===null)!==(longitude===null)||(latitude!==null&&(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180)))return res.status(400).json({error:'Les coordonnées doivent être valides et fournies ensemble'});
   if(!name)return res.status(400).json({error:'Le nom du lieu est obligatoire'});
   if(parentId===placeId)return res.status(400).json({error:'Un lieu ne peut pas être son propre parent'});
   if(parentId!==null&&(!Number.isSafeInteger(parentId)||!db.prepare('SELECT id FROM historical_places WHERE id=? AND tree_id=?').get(parentId,treeId)))return res.status(400).json({error:'Le lieu parent est invalide'});
   if(sourceId!==null&&(!Number.isSafeInteger(sourceId)||!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,treeId)))return res.status(400).json({error:'La source documentaire est invalide'});
   let ancestor=parentId,visited=new Set([placeId]);
   while(ancestor){if(visited.has(ancestor))return res.status(400).json({error:'Cette hiérarchie créerait une boucle'});visited.add(ancestor);ancestor=db.prepare('SELECT parent_place_id FROM historical_places WHERE id=? AND tree_id=?').get(ancestor,treeId)?.parent_place_id||null}
-  const sql='UPDATE historical_places SET place_name=?,place_type=?,country=?,parent_place_id=?,alternate_names=?,valid_from=?,valid_to=?,notes=?,source_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tree_id=?';
-  db.prepare(sql).run(name,type,String(body.country||'').trim().slice(0,120),parentId,String(body.alternate_names||'').trim().slice(0,2000),String(body.valid_from||'').trim().slice(0,40)||null,String(body.valid_to||'').trim().slice(0,40)||null,String(body.notes||'').trim().slice(0,5000),sourceId,placeId,treeId);
+  const sql='UPDATE historical_places SET place_name=?,place_type=?,country=?,parent_place_id=?,alternate_names=?,valid_from=?,valid_to=?,notes=?,source_id=?,latitude=?,longitude=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tree_id=?';
+  db.prepare(sql).run(name,type,String(body.country||'').trim().slice(0,120),parentId,String(body.alternate_names||'').trim().slice(0,2000),String(body.valid_from||'').trim().slice(0,40)||null,String(body.valid_to||'').trim().slice(0,40)||null,String(body.notes||'').trim().slice(0,5000),sourceId,latitude,longitude,placeId,treeId);
   res.json(db.prepare('SELECT * FROM historical_places WHERE id=?').get(placeId));
 });
 app.delete('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
@@ -825,8 +829,8 @@ app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
     }
     for(const place of rows('historical_places')){
       if(!String(place.place_name||'').trim())continue;
-      const result=insert('historical_places',['tree_id','place_name','place_type','country','parent_place_id','alternate_names','valid_from','valid_to','notes','source_id','created_at','updated_at'],
-        [newTreeId,String(place.place_name).trim(),['country','region','department','commune','parish','locality','other'].includes(place.place_type)?place.place_type:'commune',place.country||'',null,place.alternate_names||'',place.valid_from||null,place.valid_to||null,place.notes||'',mapped(maps.sources,place.source_id),place.created_at||new Date().toISOString(),place.updated_at||new Date().toISOString()]);
+      const result=insert('historical_places',['tree_id','place_name','place_type','country','parent_place_id','alternate_names','valid_from','valid_to','notes','source_id','latitude','longitude','created_at','updated_at'],
+        [newTreeId,String(place.place_name).trim(),['country','region','department','commune','parish','locality','other'].includes(place.place_type)?place.place_type:'commune',place.country||'',null,place.alternate_names||'',place.valid_from||null,place.valid_to||null,place.notes||'',mapped(maps.sources,place.source_id),place.latitude??null,place.longitude??null,place.created_at||new Date().toISOString(),place.updated_at||new Date().toISOString()]);
       put(maps.historical_places,place.id,idOf(result));restored.historical_places++;
     }
     for(const place of rows('historical_places')){
