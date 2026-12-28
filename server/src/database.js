@@ -131,6 +131,9 @@ CREATE INDEX IF NOT EXISTS idx_archive_documents_event ON archive_documents(fami
 `);
 
 
+const archiveDocumentColumns = new Set(db.prepare('PRAGMA table_info(archive_documents)').all().map(column=>column.name));
+if (!archiveDocumentColumns.has('is_portrait')) db.exec('ALTER TABLE archive_documents ADD COLUMN is_portrait INTEGER NOT NULL DEFAULT 0');
+
 const sourceColumns = new Set(db.prepare('PRAGMA table_info(sources)').all().map(column=>column.name));
 for (const [name,definition] of [
   ['author','TEXT'],
