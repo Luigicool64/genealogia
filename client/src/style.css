@@ -59,3 +59,18 @@
 .archive-file-selected{font-size:11px;color:#526b52;background:#edf1e9;padding:8px 10px;border-radius:7px}
 @media(max-width:850px){.archive-documents-list{grid-template-columns:1fr}}
 @media(max-width:620px){.archive-library-panel{padding:14px}.archive-library-panel .section-heading{align-items:flex-start}.archive-library-panel .section-heading .primary{font-size:10px;padding:9px}.archive-document-card{flex-wrap:wrap}.archive-document-actions{margin-left:auto}.archive-document-card>.secondary{margin-left:auto}}
+
+/* Catalogue de références et niveau de vérification */
+.source-library-card{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.source-library-main{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;flex:1}
+.source-library-main>b{color:#405543;font-size:13px}
+.source-library-main>small{font-size:10px;color:#879286;overflow-wrap:anywhere}
+.source-library-main>p{font-size:11px;color:#687568;white-space:pre-wrap;margin:3px 0}
+.source-library-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.source-library-actions .secondary{font-size:10px;padding:7px 10px}
+.source-confidence{display:inline-flex;padding:4px 8px;border-radius:20px;font-size:9px;font-weight:700;background:#f0f0e9;color:#737568;text-transform:capitalize}
+.confidence-confirmée{background:#e8f1e8;color:#426b49}
+.confidence-probable{background:#edf1e9;color:#60734e}
+.confidence-contestée{background:#f8eae7;color:#9a5d52}
+.confidence-à-vérifier{background:#f2efe4;color:#8a7950}
+@media(max-width:620px){.source-library-card{flex-direction:column}.source-library-actions{align-self:flex-end}}
