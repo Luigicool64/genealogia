@@ -130,4 +130,16 @@ CREATE INDEX IF NOT EXISTS idx_archive_documents_event ON archive_documents(fami
 
 `);
 
+
+const sourceColumns = new Set(db.prepare('PRAGMA table_info(sources)').all().map(column=>column.name));
+for (const [name,definition] of [
+  ['author','TEXT'],
+  ['publication_title','TEXT'],
+  ['publication_date','TEXT'],
+  ['accessed_date','TEXT'],
+  ['confidence','TEXT NOT NULL DEFAULT \'à vérifier\'']
+]) {
+  if (!sourceColumns.has(name)) db.exec('ALTER TABLE sources ADD COLUMN '+name+' '+definition);
+}
+
 export default db;
