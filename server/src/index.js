@@ -765,6 +765,7 @@ app.get('/api/v1/trees/:treeId/json/export',auth,(req,res)=>{
       person_change_history:rows('person_change_history'),
       place_coordinates:rows('place_coordinates'),
       historical_places:rows('historical_places'),
+      historical_place_changes:rows('historical_place_changes'),
       tree_layout:db.prepare('SELECT layout_json,updated_at FROM tree_layouts WHERE tree_id=?').get(treeId)||null
     }
   };
@@ -782,7 +783,7 @@ app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
   if(!backup||backup.format!=='genealogia-backup'||backup.format_version!==1||!backup.data||typeof backup.data!=='object')
     return res.status(400).json({error:'Fichier de sauvegarde Genealogia version 1 invalide'});
   const data=backup.data;
-  const arrayKeys=['people','relationships','sources','media','person_events','family_events','family_event_people','archive_documents','source_citations','genealogy_anomaly_reviews','person_change_history','place_coordinates','historical_places'];
+  const arrayKeys=['people','relationships','sources','media','person_events','family_events','family_event_people','archive_documents','source_citations','genealogy_anomaly_reviews','person_change_history','place_coordinates','historical_places','historical_place_changes'];
   for(const key of arrayKeys)if(data[key]!==undefined&&!Array.isArray(data[key]))return res.status(400).json({error:'Structure invalide pour '+key});
   const list=key=>Array.isArray(data[key])?data[key]:[];
   if(list('people').length>50000||list('archive_documents').length>2000)return res.status(413).json({error:'La sauvegarde dépasse les limites autorisées'});
@@ -878,6 +879,11 @@ app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
     for(const place of rows('historical_places')){
       const newId=mapped(maps.historical_places,place.id),parentId=mapped(maps.historical_places,place.parent_place_id);
       if(newId&&parentId)db.prepare('UPDATE historical_places SET parent_place_id=? WHERE id=? AND tree_id=?').run(parentId,newId,newTreeId);
+    }
+    for(const change of rows('historical_place_changes')){
+      const fromId=mapped(maps.historical_places,change.from_place_id),toId=mapped(maps.historical_places,change.to_place_id);
+      if(!fromId||!toId)continue;
+      insert('historical_place_changes',['tree_id','from_place_id','to_place_id','change_type','effective_date','notes','source_id','created_at'],[newTreeId,fromId,toId,['creation','abolition','merger','split','renamed','department_change','boundary_change'].includes(change.change_type)?change.change_type:'renamed',change.effective_date||'1900',change.notes||'',mapped(maps.sources,change.source_id),change.created_at||new Date().toISOString()]);
     }
     for(const person of rows('people')){
       const newId=mapped(maps.people,person.id),birthPlaceId=mapped(maps.historical_places,person.birth_historical_place_id),deathPlaceId=mapped(maps.historical_places,person.death_historical_place_id);
