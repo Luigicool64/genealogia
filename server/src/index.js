@@ -135,6 +135,75 @@ app.post('/api/v1/trees/:treeId/people/import-csv',auth,(req,res)=>{
   }catch(error){try{db.exec('ROLLBACK')}catch{};throw error}
 });
 
+app.post('/api/v1/trees/:treeId/people/merge',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  const keepId=Number(req.body?.keep_person_id),mergeId=Number(req.body?.merge_person_id);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  if(!Number.isSafeInteger(keepId)||!Number.isSafeInteger(mergeId)||keepId===mergeId)return res.status(400).json({error:'Sélection de personnes invalide'});
+  const keep=db.prepare('SELECT * FROM people WHERE id=? AND tree_id=?').get(keepId,treeId);
+  const duplicate=db.prepare('SELECT * FROM people WHERE id=? AND tree_id=?').get(mergeId,treeId);
+  if(!keep||!duplicate)return res.status(404).json({error:'Une des deux personnes est introuvable dans cet arbre'});
+  const fields=['first_name','second_name','third_name','last_name','marital_name','gender','birth_date','birth_place','death_date','death_place','biography','photo_url'];
+  const choices=req.body?.field_sources&&typeof req.body.field_sources==='object'?req.body.field_sources:{};
+  const merged={};
+  for(const field of fields)merged[field]=choices[field]==='duplicate'?duplicate[field]:keep[field];
+  const stats={relationships:0,events:0,sources:0,media:0,archives:0,citations:0,family_participations:0};
+  try{
+    db.exec('BEGIN IMMEDIATE');
+    const changed=fields.filter(field=>String(keep[field]??'')!==String(merged[field]??''));
+    if(changed.length)db.prepare('UPDATE people SET '+changed.map(field=>field+'=?').join(',')+',updated_at=CURRENT_TIMESTAMP WHERE id=? AND tree_id=?').run(...changed.map(field=>merged[field]),keepId,treeId);
+
+    const portraitExists=db.prepare("SELECT id FROM archive_documents WHERE tree_id=? AND person_id=? AND is_portrait=1 LIMIT 1").get(treeId,keepId);
+    if(portraitExists)db.prepare("UPDATE archive_documents SET is_portrait=0 WHERE tree_id=? AND person_id=?").run(treeId,mergeId);
+
+    const eventRows=db.prepare('SELECT id FROM person_events WHERE tree_id=? AND person_id=?').all(treeId,mergeId);
+    stats.events=eventRows.length;
+    db.prepare('UPDATE person_events SET person_id=? WHERE tree_id=? AND person_id=?').run(keepId,treeId,mergeId);
+    stats.sources=db.prepare('UPDATE sources SET person_id=? WHERE tree_id=? AND person_id=?').run(keepId,treeId,mergeId).changes;
+    stats.media=db.prepare('UPDATE media SET person_id=? WHERE tree_id=? AND person_id=?').run(keepId,treeId,mergeId).changes;
+    stats.archives=db.prepare('UPDATE archive_documents SET person_id=? WHERE tree_id=? AND person_id=?').run(keepId,treeId,mergeId).changes;
+    stats.citations=db.prepare('UPDATE source_citations SET person_id=? WHERE tree_id=? AND person_id=?').run(keepId,treeId,mergeId).changes;
+
+    const participants=db.prepare('SELECT event_id,role FROM family_event_people WHERE person_id=?').all(mergeId);
+    for(const participant of participants){
+      const already=db.prepare('SELECT 1 FROM family_event_people WHERE event_id=? AND person_id=?').get(participant.event_id,keepId);
+      if(already)db.prepare('DELETE FROM family_event_people WHERE event_id=? AND person_id=?').run(participant.event_id,mergeId);
+      else db.prepare('UPDATE family_event_people SET person_id=? WHERE event_id=? AND person_id=?').run(keepId,participant.event_id,mergeId);
+      stats.family_participations++;
+    }
+
+    const related=db.prepare('SELECT * FROM relationships WHERE tree_id=? AND (person_id=? OR related_person_id=?)').all(treeId,mergeId,mergeId);
+    db.prepare('DELETE FROM relationships WHERE tree_id=? AND (person_id=? OR related_person_id=?)').run(treeId,mergeId,mergeId);
+    const addRelationship=db.prepare('INSERT OR IGNORE INTO relationships(tree_id,person_id,related_person_id,relationship_type,start_date,end_date,notes) VALUES(?,?,?,?,?,?,?)');
+    for(const relation of related){
+      let from=relation.person_id===mergeId?keepId:relation.person_id;
+      let to=relation.related_person_id===mergeId?keepId:relation.related_person_id;
+      if(from===to)continue;
+      if(relation.relationship_type==='spouse'&&from>to)[from,to]=[to,from];
+      stats.relationships+=addRelationship.run(treeId,from,to,relation.relationship_type,relation.start_date,relation.end_date,relation.notes).changes;
+    }
+
+    db.prepare('UPDATE person_change_history SET person_id=? WHERE tree_id=? AND person_id=?').run(keepId,treeId,mergeId);
+    const layout=db.prepare('SELECT layout_json FROM tree_layouts WHERE tree_id=?').get(treeId);
+    if(layout){
+      try{
+        const positions=JSON.parse(layout.layout_json||'{}');
+        const oldPosition=positions[String(mergeId)]??positions[mergeId];
+        if(oldPosition!==undefined&&!positions[String(keepId)])positions[String(keepId)]=oldPosition;
+        delete positions[String(mergeId)];delete positions[mergeId];
+        db.prepare('UPDATE tree_layouts SET layout_json=?,updated_at=CURRENT_TIMESTAMP WHERE tree_id=?').run(JSON.stringify(positions),treeId);
+      }catch{}
+    }
+
+    const after=db.prepare('SELECT * FROM people WHERE id=? AND tree_id=?').get(keepId,treeId);
+    db.prepare('INSERT INTO person_change_history(tree_id,person_id,changed_by,changed_fields,before_data,after_data) VALUES(?,?,?,?,?,?)')
+      .run(treeId,keepId,req.user.id,JSON.stringify(['fusion de fiche']),JSON.stringify({merged_person_id:mergeId,merged_person:duplicate}),JSON.stringify(after));
+    db.prepare('DELETE FROM people WHERE id=? AND tree_id=?').run(mergeId,treeId);
+    db.exec('COMMIT');
+    res.json({message:'Fusion terminée',kept_person_id:keepId,removed_person_id:mergeId,stats,person:after});
+  }catch(error){try{db.exec('ROLLBACK')}catch{};throw error}
+});
+
 app.put('/api/v1/trees/:treeId/people/:personId',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id)) return res.status(404).json({error:'Arbre introuvable'});
   const p=req.body||{};
