@@ -99,6 +99,26 @@ app.post('/api/v1/trees/:treeId/relationships',auth,(req,res)=>{
   const r=db.prepare('INSERT INTO relationships(tree_id,person_id,related_person_id,relationship_type,start_date,end_date,notes) VALUES(?,?,?,?,?,?,?)').run(req.params.treeId,person_id,related_person_id,relationship_type,start_date||null,end_date||null,notes);
   res.status(201).json(db.prepare('SELECT * FROM relationships WHERE id=?').get(r.lastInsertRowid));
 });
+app.get('/api/v1/trees/:treeId/people/:personId/events',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  if(!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(req.params.personId,req.params.treeId))return res.status(404).json({error:'Personne introuvable'});
+  res.json(db.prepare('SELECT * FROM person_events WHERE tree_id=? AND person_id=? ORDER BY event_date IS NULL,event_date,id').all(req.params.treeId,req.params.personId));
+});
+app.post('/api/v1/trees/:treeId/people/:personId/events',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  if(!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(req.params.personId,req.params.treeId))return res.status(404).json({error:'Personne introuvable'});
+  const e=req.body||{};
+  if(!e.event_type?.trim())return res.status(400).json({error:'Le type d’événement est obligatoire'});
+  const result=db.prepare('INSERT INTO person_events(tree_id,person_id,event_type,event_date,event_place,description) VALUES(?,?,?,?,?,?)')
+    .run(req.params.treeId,req.params.personId,e.event_type.trim(),e.event_date||null,e.event_place||null,e.description||'');
+  res.status(201).json(db.prepare('SELECT * FROM person_events WHERE id=?').get(result.lastInsertRowid));
+});
+app.delete('/api/v1/trees/:treeId/people/:personId/events/:eventId',auth,(req,res)=>{
+  if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const result=db.prepare('DELETE FROM person_events WHERE id=? AND tree_id=? AND person_id=?').run(req.params.eventId,req.params.treeId,req.params.personId);
+  if(!result.changes)return res.status(404).json({error:'Événement introuvable'});
+  res.status(204).end();
+});
 app.get('/api/v1/trees/:treeId/sources',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id)) return res.status(404).json({error:'Arbre introuvable'});
   res.json(db.prepare('SELECT * FROM sources WHERE tree_id=? ORDER BY created_at DESC').all(req.params.treeId));
