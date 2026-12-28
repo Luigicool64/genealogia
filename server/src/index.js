@@ -564,6 +564,8 @@ app.post('/api/v1/trees/:treeId/archive-documents',auth,(req,res)=>{
   if(!Object.hasOwn(ARCHIVE_MIME_TYPES,d.mime_type))return res.status(400).json({error:'Format accepté : PDF, JPEG, PNG ou WEBP'});
   const personId=d.person_id?Number(d.person_id):null,eventId=d.family_event_id?Number(d.family_event_id):null,sourceId=d.source_id?Number(d.source_id):null;
   if(!personId&&!eventId)return res.status(400).json({error:'Associez le document à une personne ou à un événement familial'});
+  const isPortrait=Boolean(d.is_portrait);
+  if(isPortrait&&(!personId||!d.mime_type.startsWith('image/')))return res.status(400).json({error:'Un portrait doit être une image associée à une personne'});
   if(personId&&!db.prepare('SELECT id FROM people WHERE id=? AND tree_id=?').get(personId,req.params.treeId))return res.status(400).json({error:'Personne inconnue dans cet arbre'});
   if(eventId&&!db.prepare('SELECT id FROM family_events WHERE id=? AND tree_id=?').get(eventId,req.params.treeId))return res.status(400).json({error:'Événement familial inconnu dans cet arbre'});
   if(sourceId&&!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,req.params.treeId))return res.status(400).json({error:'Source inconnue dans cet arbre'});
@@ -576,8 +578,8 @@ app.post('/api/v1/trees/:treeId/archive-documents',auth,(req,res)=>{
   const filePath=path.join(archiveDir,storedName);
   fs.writeFileSync(filePath,buffer,{flag:'wx'});
   try{
-    const result=db.prepare(`INSERT INTO archive_documents(tree_id,person_id,family_event_id,source_id,title,original_name,mime_type,stored_name,file_size,description)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).run(req.params.treeId,personId,eventId,sourceId,d.title.trim(),originalName,d.mime_type,storedName,buffer.length,d.description||'');
+    const result=db.prepare(`INSERT INTO archive_documents(tree_id,person_id,family_event_id,source_id,title,original_name,mime_type,stored_name,file_size,description,is_portrait)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(req.params.treeId,personId,eventId,sourceId,d.title.trim(),originalName,d.mime_type,storedName,buffer.length,d.description||'',isPortrait?1:0);
     const doc=db.prepare('SELECT id,tree_id,person_id,family_event_id,source_id,title,original_name,mime_type,file_size,description,created_at FROM archive_documents WHERE id=?').get(result.lastInsertRowid);
     res.status(201).json({...doc,download_url:'/api/v1/trees/'+req.params.treeId+'/archive-documents/'+doc.id+'/file'});
   }catch(error){fs.unlinkSync(filePath);throw error;}
