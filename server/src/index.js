@@ -451,6 +451,46 @@ const parseGedcomRecords = text => {
 const gedChild=(node,tag)=>node?.children?.find(x=>x.tag===tag);
 const gedValue=(node,tag)=>gedChild(node,tag)?.value||'';
 const gedEvent=(node,tag)=>{const event=gedChild(node,tag);return {date:gedcomDateToIso(gedValue(event,'DATE')),place:gedValue(event,'PLAC')||null};};
+app.get('/api/v1/trees/:treeId/json/export',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const tree=db.prepare('SELECT id,name,description,visibility,created_at FROM trees WHERE id=?').get(treeId);
+  const rows=table=>db.prepare('SELECT * FROM '+table+' WHERE tree_id=?').all(treeId);
+  const archives=rows('archive_documents').map(({stored_name,...doc})=>{
+    const safeName=path.basename(stored_name||'');
+    const filePath=path.resolve(archiveDir,safeName);
+    const insideArchive=filePath.startsWith(archiveDir+path.sep);
+    const exists=insideArchive&&fs.existsSync(filePath)&&fs.statSync(filePath).isFile();
+    return {...doc,file_base64:exists?fs.readFileSync(filePath).toString('base64'):null,file_missing:!exists};
+  });
+  const backup={
+    format:'genealogia-backup',
+    format_version:1,
+    exported_at:new Date().toISOString(),
+    tree,
+    data:{
+      people:rows('people'),
+      relationships:rows('relationships'),
+      sources:rows('sources'),
+      media:rows('media'),
+      person_events:rows('person_events'),
+      family_events:rows('family_events'),
+      family_event_people:db.prepare('SELECT ep.* FROM family_event_people ep JOIN family_events e ON e.id=ep.event_id WHERE e.tree_id=?').all(treeId),
+      archive_documents:archives,
+      source_citations:rows('source_citations'),
+      genealogy_anomaly_reviews:rows('genealogy_anomaly_reviews'),
+      person_change_history:rows('person_change_history'),
+      place_coordinates:rows('place_coordinates'),
+      tree_layout:db.prepare('SELECT layout_json,updated_at FROM tree_layouts WHERE tree_id=?').get(treeId)||null
+    }
+  };
+  const filename='genealogia-'+treeId+'-sauvegarde.json';
+  res.setHeader('Content-Type','application/json; charset=utf-8');
+  res.setHeader('Content-Disposition','attachment; filename="'+filename+'"');
+  res.setHeader('Cache-Control','no-store');
+  res.json(backup);
+});
+
 app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
   const tree=db.prepare('SELECT * FROM trees WHERE id=?').get(req.params.treeId);
