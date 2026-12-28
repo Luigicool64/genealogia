@@ -135,6 +135,65 @@ app.post('/api/v1/trees/:treeId/people/import-csv',auth,(req,res)=>{
   }catch(error){try{db.exec('ROLLBACK')}catch{};throw error}
 });
 
+app.get('/api/v1/trees/:treeId/duplicate-candidates',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const people=db.prepare('SELECT id,first_name,second_name,third_name,last_name,marital_name,gender,birth_date,birth_place,death_date,death_place FROM people WHERE tree_id=? ORDER BY id').all(treeId);
+  if(people.length>5000)return res.status(413).json({error:'Cet arbre dépasse 5 000 personnes. Réduisez temporairement le périmètre avant cette analyse.'});
+  const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]/g,'');
+  const year=value=>{const match=String(value||'').match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/);return match?match[0]:''};
+  const buckets=new Map();
+  const add=(key,index)=>{if(!key)return;const list=buckets.get(key)||[];list.push(index);buckets.set(key,list)};
+  people.forEach((person,index)=>{
+    const surnames=[normalize(person.last_name),normalize(person.marital_name)].filter(Boolean);
+    const given=normalize(person.first_name);
+    const birthYear=year(person.birth_date);
+    surnames.forEach(name=>{add('s:'+name,index);if(given)add('sg:'+name+':'+given,index)});
+    if(given&&birthYear)add('gy:'+given+':'+birthYear,index);
+  });
+  const pairs=new Set();
+  for(const indices of buckets.values()){
+    if(indices.length>250)continue;
+    for(let i=0;i<indices.length;i++)for(let j=i+1;j<indices.length;j++)pairs.add(indices[i]+'|'+indices[j]);
+  }
+  const parentsByChild=new Map();
+  for(const relation of db.prepare("SELECT person_id,related_person_id FROM relationships WHERE tree_id=? AND relationship_type='parent'").all(treeId)){
+    const list=parentsByChild.get(relation.related_person_id)||[];
+    list.push(relation.person_id);parentsByChild.set(relation.related_person_id,list);
+  }
+  const candidates=[];
+  for(const key of pairs){
+    const [leftIndex,rightIndex]=key.split('|').map(Number),a=people[leftIndex],b=people[rightIndex];
+    const aGiven=normalize([a.first_name,a.second_name,a.third_name].join(' ')),bGiven=normalize([b.first_name,b.second_name,b.third_name].join(' '));
+    const aFirst=normalize(a.first_name),bFirst=normalize(b.first_name);
+    const aSurnames=[normalize(a.last_name),normalize(a.marital_name)].filter(Boolean),bSurnames=[normalize(b.last_name),normalize(b.marital_name)].filter(Boolean);
+    const surnameMatch=aSurnames.some(name=>bSurnames.includes(name));
+    const givenMatch=aGiven===bGiven||(aFirst&&aFirst===bFirst);
+    const birthA=String(a.birth_date||''),birthB=String(b.birth_date||'');
+    const exactBirth=!!birthA&&birthA===birthB;
+    const yearA=year(birthA),yearB=year(birthB),sameBirthYear=!!yearA&&yearA===yearB;
+    const placeA=normalize(a.birth_place),placeB=normalize(b.birth_place);
+    const placeMatch=!!placeA&&placeA===placeB;
+    const deathA=String(a.death_date||''),deathB=String(b.death_date||'');
+    const exactDeath=!!deathA&&deathA===deathB;
+    const parentsA=parentsByChild.get(a.id)||[],parentsB=parentsByChild.get(b.id)||[];
+    const sharedParent=parentsA.some(id=>parentsB.includes(id));
+    let score=0;const reasons=[];
+    if(surnameMatch){score+=25;reasons.push('Nom de famille identique ou nom marital concordant')}
+    if(givenMatch){score+=25;reasons.push('Prénoms identiques ou premier prénom concordant')}
+    if(exactBirth){score+=30;reasons.push('Date de naissance identique')}
+    else if(sameBirthYear){score+=15;reasons.push('Même année de naissance')}
+    if(placeMatch){score+=10;reasons.push('Même lieu de naissance')}
+    if(exactDeath){score+=5;reasons.push('Même date de décès')}
+    if(sharedParent){score+=15;reasons.push('Au moins un parent commun enregistré')}
+    if(a.gender!=='unknown'&&b.gender!=='unknown'&&a.gender!==b.gender){score-=20;reasons.push('Genre renseigné différent')}
+    if(!givenMatch&&!exactBirth&&!sameBirthYear)score-=20;
+    if(score>=45)candidates.push({score,person_a:a,person_b:b,reasons});
+  }
+  candidates.sort((a,b)=>b.score-a.score||a.person_a.id-b.person_a.id);
+  res.json({scanned:people.length,total:candidates.length,candidates:candidates.slice(0,200),truncated:candidates.length>200});
+});
+
 app.post('/api/v1/trees/:treeId/people/merge',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   const keepId=Number(req.body?.keep_person_id),mergeId=Number(req.body?.merge_person_id);
