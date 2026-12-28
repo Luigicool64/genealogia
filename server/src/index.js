@@ -284,6 +284,24 @@ app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
       if(start&&end&&end.ordinal<start.ordinal)add('union_end_before_start','error','Fin d’union antérieure au début', 'Une union entre '+fullNameForAnomaly(person||{})+' et '+fullNameForAnomaly(related||{})+' se termine avant sa date de début.',[relation.person_id,relation.related_person_id],relation.start_date+'|'+relation.end_date);
     }
   }
+
+  const parentGraph=new Map();
+  relationships.filter(item=>item.relationship_type==='parent').forEach(item=>parentGraph.set(item.person_id,[...(parentGraph.get(item.person_id)||[]),item.related_person_id]));
+  const visitState=new Map(),visitStack=[],reportedCycles=new Set();
+  const visitPerson=id=>{
+    visitState.set(id,1);visitStack.push(id);
+    for(const childId of parentGraph.get(id)||[]){
+      if(!byId.has(childId))continue;
+      if(!visitState.has(childId))visitPerson(childId);
+      else if(visitState.get(childId)===1){
+        const cycleIds=visitStack.slice(visitStack.indexOf(childId)).sort((a,b)=>a-b);
+        const key=cycleIds.join(',');
+        if(!reportedCycles.has(key)){reportedCycles.add(key);add('parentage_cycle','error','Cycle dans les filiations','Une boucle de filiation a été détectée entre les personnes suivantes : '+cycleIds.map(id=>fullNameForAnomaly(byId.get(id))).join(', ')+'.',cycleIds,key);}
+      }
+    }
+    visitStack.pop();visitState.set(id,2);
+  };
+  people.forEach(person=>{if(!visitState.has(person.id))visitPerson(person.id)});
   for(const event of personEvents){
     const person=byId.get(event.person_id);if(!person)continue;
     const date=anomalyDate(event.event_date),birth=anomalyDate(person.birth_date),death=anomalyDate(person.death_date);
