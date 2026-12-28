@@ -1,0 +1,85 @@
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = path.resolve(here, '../data');
+fs.mkdirSync(dataDir, { recursive: true });
+const db = new Database(path.join(dataDir, 'genealogia.sqlite'));
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','admin')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS trees (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  visibility TEXT NOT NULL DEFAULT 'private' CHECK(visibility IN ('private','shared','public')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS people (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL,
+  birth_date TEXT,
+  birth_place TEXT,
+  death_date TEXT,
+  death_place TEXT,
+  gender TEXT CHECK(gender IN ('male','female','other','unknown')),
+  biography TEXT DEFAULT '',
+  photo_url TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS relationships (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  related_person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  relationship_type TEXT NOT NULL CHECK(relationship_type IN ('parent','spouse')),
+  start_date TEXT,
+  end_date TEXT,
+  notes TEXT DEFAULT '',
+  CHECK(person_id <> related_person_id),
+  UNIQUE(person_id, related_person_id, relationship_type)
+);
+CREATE TABLE IF NOT EXISTS sources (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  source_type TEXT DEFAULT 'other',
+  repository TEXT,
+  url TEXT,
+  reference TEXT,
+  notes TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS media (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  media_type TEXT NOT NULL DEFAULT 'document',
+  file_url TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_people_tree ON people(tree_id);
+CREATE INDEX IF NOT EXISTS idx_relationships_person ON relationships(person_id);
+CREATE INDEX IF NOT EXISTS idx_relationships_related ON relationships(related_person_id);
+CREATE INDEX IF NOT EXISTS idx_sources_person ON sources(person_id);
+`);
+
+export default db;
