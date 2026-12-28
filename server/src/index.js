@@ -791,7 +791,7 @@ app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
   if(totalArchiveBytes>40*1024*1024)return res.status(413).json({error:'Les fichiers d’archives dépassent 40 Mo au total'});
   const maps={people:new Map(),sources:new Map(),person_events:new Map(),family_events:new Map(),archive_documents:new Map(),historical_places:new Map()};
   const createdFiles=[];
-  let restored={people:0,relationships:0,sources:0,person_events:0,family_events:0,archives:0,archives_skipped:0,citations:0,historical_places:0};
+  let restored={people:0,relationships:0,sources:0,person_events:0,family_events:0,archives:0,archives_skipped:0,citations:0,historical_places:0,historical_place_changes:0};
   const insert=(table,fields,values)=>db.prepare('INSERT INTO '+table+'('+fields.join(',')+') VALUES('+fields.map(()=>'?').join(',')+')').run(...values);
   const mapped=(map,id)=>id===null||id===undefined?null:map.get(String(id))??null;
   const idOf=result=>Number(result.lastInsertRowid);
@@ -884,6 +884,7 @@ app.post('/api/v1/trees/:treeId/json/import',auth,(req,res)=>{
       const fromId=mapped(maps.historical_places,change.from_place_id),toId=mapped(maps.historical_places,change.to_place_id);
       if(!fromId||!toId)continue;
       insert('historical_place_changes',['tree_id','from_place_id','to_place_id','change_type','effective_date','notes','source_id','created_at'],[newTreeId,fromId,toId,['creation','abolition','merger','split','renamed','department_change','boundary_change'].includes(change.change_type)?change.change_type:'renamed',change.effective_date||'1900',change.notes||'',mapped(maps.sources,change.source_id),change.created_at||new Date().toISOString()]);
+      restored.historical_place_changes++;
     }
     for(const person of rows('people')){
       const newId=mapped(maps.people,person.id),birthPlaceId=mapped(maps.historical_places,person.birth_historical_place_id),deathPlaceId=mapped(maps.historical_places,person.death_historical_place_id);
