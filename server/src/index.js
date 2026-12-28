@@ -597,7 +597,7 @@ app.post('/api/v1/trees/:treeId/historical-place-changes',auth,(req,res)=>{
   if(sourceId&&!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,treeId))return res.status(400).json({error:'La source documentaire est invalide'});
   const result=db.prepare('INSERT INTO historical_place_changes(tree_id,from_place_id,to_place_id,change_type,effective_date,notes,source_id) VALUES(?,?,?,?,?,?,?)').run(treeId,fromId,toId,type,date,notes,sourceId);
   res.status(201).json(db.prepare(`SELECT hpc.*,source_place.place_name AS from_place_name,target_place.place_name AS to_place_name,s.title AS source_title
-    FROM historical_place_changes hpc JOIN historical_places source_place ON source_place.id=hpc.from_place_id JOIN historical_places target_place ON target_place.id=hpc.to_place_id LEFT JOIN sources s ON s.id=hpc.source_id WHERE change.id=?`).get(Number(result.lastInsertRowid)));
+    FROM historical_place_changes hpc JOIN historical_places source_place ON source_place.id=hpc.from_place_id JOIN historical_places target_place ON target_place.id=hpc.to_place_id LEFT JOIN sources s ON s.id=hpc.source_id WHERE hpc.id=?`).get(Number(result.lastInsertRowid)));
 });
 app.delete('/api/v1/trees/:treeId/historical-place-changes/:changeId',auth,(req,res)=>{
   const treeId=Number(req.params.treeId),changeId=Number(req.params.changeId);
