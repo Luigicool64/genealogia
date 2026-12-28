@@ -164,6 +164,7 @@ app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
   const tree=db.prepare('SELECT * FROM trees WHERE id=?').get(req.params.treeId);
   const people=db.prepare('SELECT * FROM people WHERE tree_id=? ORDER BY id').all(req.params.treeId);
   const relationships=db.prepare('SELECT * FROM relationships WHERE tree_id=? ORDER BY id').all(req.params.treeId);
+  const personEvents=db.prepare('SELECT * FROM person_events WHERE tree_id=? ORDER BY event_date,id').all(req.params.treeId);
   const individualId=id=>'@I'+id+'@',familyGroups=new Map();
   for(const rel of relationships.filter(x=>x.relationship_type==='parent'))familyGroups.set(String(rel.person_id),[...(familyGroups.get(String(rel.person_id))||[]),rel.related_person_id]);
   const spousePairs=relationships.filter(x=>x.relationship_type==='spouse'),families=[],usedSpouses=new Set();
@@ -180,6 +181,11 @@ app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
     if(p.birth_date||p.birth_place)output.push('1 BIRT',...(p.birth_date?['2 DATE '+isoToGedcomDate(p.birth_date)]:[]),...(p.birth_place?['2 PLAC '+p.birth_place]:[]));
     if(p.death_date||p.death_place)output.push('1 DEAT',...(p.death_date?['2 DATE '+isoToGedcomDate(p.death_date)]:[]),...(p.death_place?['2 PLAC '+p.death_place]:[]));
     if(p.biography)output.push('1 NOTE '+String(p.biography).replace(/[\r\n]+/g,' '));
+    const eventTags={baptême:'BAPM',mariage:'MARR',divorce:'DIV',résidence:'RESI',profession:'OCCU',service_militaire:'MIL',recensement:'CENS',migration:'IMMI',autre:'EVEN'};
+    for(const ev of personEvents.filter(x=>x.person_id===p.id)){
+      const tag=eventTags[ev.event_type]||'EVEN';
+      output.push('1 '+tag,...(tag==='EVEN'?['2 TYPE '+ev.event_type]:[]),...(ev.event_date?['2 DATE '+isoToGedcomDate(ev.event_date)]:[]),...(ev.event_place?['2 PLAC '+ev.event_place]:[]),...(ev.description?['2 NOTE '+String(ev.description).replace(/[\r\n]+/g,' ')]:[]));
+    }
   }
   families.forEach((f,i)=>{
     const husband=f.partners.find(id=>people.find(p=>p.id===id)?.gender==='male')||f.partners[0],wife=f.partners.find(id=>id!==husband);
@@ -215,6 +221,12 @@ app.post('/api/v1/trees/:treeId/gedcom/import',auth,(req,res)=>{
         const result=db.prepare('INSERT INTO people(tree_id,first_name,last_name,birth_date,birth_place,death_date,death_place,gender,biography) VALUES(?,?,?,?,?,?,?,?,?)')
           .run(treeId,first,last,birth.date,birth.place,death.date,death.place,sex==='M'?'male':sex==='F'?'female':'unknown',gedValue(indi,'NOTE'));
         personId=Number(result.lastInsertRowid);created++;existing.push({id:personId,first_name:first,last_name:last,birth_date:birth.date});
+      }
+      
+      const importedEvents=[['BAPM','baptême'],['CHR','baptême'],['OCCU','profession'],['RESI','résidence'],['MIL','service_militaire'],['CENS','recensement'],['IMMI','migration'],['EMIG','migration'],['BURI','inhumation'],['EDUC','études'],['EVEN','autre']];
+      const insertEvent=db.prepare('INSERT INTO person_events(tree_id,person_id,event_type,event_date,event_place,description) VALUES(?,?,?,?,?,?)');
+      for(const [tag,label] of importedEvents)for(const ev of indi.children.filter(x=>x.tag===tag)){
+        insertEvent.run(treeId,personId,tag==='EVEN'?(gedValue(ev,'TYPE')||label):label,gedcomDateToIso(gedValue(ev,'DATE')),gedValue(ev,'PLAC')||null,gedValue(ev,'NOTE'));
       }
       if(indi.pointer)idMap.set(indi.pointer,personId);
     }
