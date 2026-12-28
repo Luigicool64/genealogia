@@ -613,3 +613,8 @@ input:focus,textarea:focus,select:focus{
 .historical-comparison-changes li{line-height:1.5}
 .historical-comparison-changes small{color:var(--muted,#777)}
 @media(max-width:700px){.historical-comparison-heading{flex-direction:column}.historical-comparison-heading>button{align-self:flex-end}.historical-comparison-controls,.historical-comparison-snapshots{grid-template-columns:1fr}}
+
+
+.historical-comparison-events{display:grid;gap:6px;margin:10px 0 0;padding-left:18px;font-size:12px}
+.historical-comparison-events li{line-height:1.45;overflow-wrap:anywhere}
+.historical-comparison-events .text-button{font-size:12px}
