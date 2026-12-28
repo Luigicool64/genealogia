@@ -618,3 +618,20 @@ input:focus,textarea:focus,select:focus{
 .historical-comparison-events{display:grid;gap:6px;margin:10px 0 0;padding-left:18px;font-size:12px}
 .historical-comparison-events li{line-height:1.45;overflow-wrap:anywhere}
 .historical-comparison-events .text-button{font-size:12px}
+
+
+.historical-csv-upload{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.historical-csv-upload input{display:none}
+.historical-csv-import{margin:16px 0;padding:18px;border:1px solid var(--border,#e6e1eb);border-radius:14px;background:var(--surface,#fff)}
+.historical-csv-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:16px}
+.historical-csv-heading h3{margin:3px 0 6px}
+.historical-csv-mapping{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.historical-csv-mapping label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:12px;font-weight:650}
+.historical-csv-mapping select{width:100%;min-width:0}
+.historical-csv-preview{margin:16px 0;padding:12px;border-radius:10px;background:var(--surface-muted,#f8f6fa)}
+.historical-csv-preview-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.historical-csv-preview-list>div{display:grid;gap:3px;padding:9px;border:1px solid var(--border,#e6e1eb);border-radius:8px;background:var(--surface,#fff);min-width:0}
+.historical-csv-preview-list b,.historical-csv-preview-list small{overflow-wrap:anywhere}
+.historical-csv-preview-list small{color:var(--muted,#777)}
+@media(max-width:850px){.historical-csv-mapping{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.historical-csv-heading{flex-direction:column}.historical-csv-heading>button{align-self:flex-end}.historical-csv-mapping,.historical-csv-preview-list{grid-template-columns:1fr}}
