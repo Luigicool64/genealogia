@@ -79,6 +79,17 @@ CREATE TABLE IF NOT EXISTS media (
 CREATE INDEX IF NOT EXISTS idx_people_tree ON people(tree_id);
 CREATE INDEX IF NOT EXISTS idx_relationships_person ON relationships(person_id);
 CREATE INDEX IF NOT EXISTS idx_relationships_related ON relationships(related_person_id);
+CREATE TABLE IF NOT EXISTS person_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  event_date TEXT,
+  event_place TEXT,
+  description TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_person_events_person ON person_events(person_id);
 CREATE INDEX IF NOT EXISTS idx_sources_person ON sources(person_id);
 `);
 
