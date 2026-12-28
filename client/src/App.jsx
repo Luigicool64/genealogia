@@ -208,6 +208,24 @@ export default function App(){
  },[people,allPersonEvents,familyEvents]);
 
  const atlasNormalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr');
+ const resolveHistoricalPlace=(raw,date)=>{
+  const key=atlasNormalize(raw).replace(/[^a-z0-9]/g,'');
+  if(!key)return null;
+  const year=Number(String(date||'').match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/)?.[0])||null;
+  const matches=historicalPlaces.map(place=>{
+   const primary=atlasNormalize(place.place_name).replace(/[^a-z0-9]/g,'');
+   const aliases=String(place.alternate_names||'').split(/[\n;,|]+/).map(value=>atlasNormalize(value.trim()).replace(/[^a-z0-9]/g,'')).filter(Boolean);
+   const exact=primary===key,alias=aliases.includes(key);
+   if(!exact&&!alias)return null;
+   const from=Number(String(place.valid_from||'').match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/)?.[0])||null;
+   const to=Number(String(place.valid_to||'').match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/)?.[0])||null;
+   if(year&&((from&&year<from)||(to&&year>to)))return null;
+   return {place,matchType:exact?'nom principal':'ancienne appellation',dateStatus:year?'période compatible':'date à vérifier',from,to,year,score:(exact?100:80)+(year?20:0)};
+  }).filter(Boolean).sort((a,b)=>b.score-a.score);
+  if(!matches.length)return null;
+  return {...matches[0],ambiguous:matches.length>1};
+ };
+
  const atlasRoot=people.find(person=>String(person.id)===String(rootPersonId))||people.find(person=>person.id===selected?.id)||people[0]||null;
  const atlasGenerationByPerson=useMemo(()=>{
   const children=new Map();relationships.filter(link=>link.relationship_type==='parent').forEach(link=>children.set(link.person_id,[...(children.get(link.person_id)||[]),link.related_person_id]));
@@ -228,7 +246,7 @@ export default function App(){
  const atlasSharedBranchPlaces=[...new Set(atlasFamilyBranches.flatMap(branch=>[...branch.places]))].filter(place=>atlasFamilyBranches.filter(branch=>branch.places.has(place)).length>1).map(place=>({place,branches:atlasFamilyBranches.filter(branch=>branch.places.has(place))}));
 
  const atlasCenturies=[...new Set(atlasRecords.filter(row=>row.year).map(row=>Math.floor((row.year-1)/100)+1))].sort((a,b)=>a-b);
- const atlasVisibleRecords=atlasRecords.filter(row=>(atlasPersonId==='all'||String(row.person_id)===String(atlasPersonId))&&(atlasCentury==='all'||(row.year&&Math.floor((row.year-1)/100)+1===Number(atlasCentury)))&&(atlasGeneration==='all'||atlasGenerationByPerson.get(row.person_id)===Number(atlasGeneration))&&(atlasBranchId==='all'||atlasFamilyBranches.some(branch=>branch.id===atlasBranchId&&branch.ids.has(row.person_id))));
+ const atlasVisibleRecords=atlasRecords.map(row=>({...row,historicalMatch:resolveHistoricalPlace(row.place,row.date)})).filter(row=>(atlasPersonId==='all'||String(row.person_id)===String(atlasPersonId))&&(atlasCentury==='all'||(row.year&&Math.floor((row.year-1)/100)+1===Number(atlasCentury)))&&(atlasGeneration==='all'||atlasGenerationByPerson.get(row.person_id)===Number(atlasGeneration))&&(atlasBranchId==='all'||atlasFamilyBranches.some(branch=>branch.id===atlasBranchId&&branch.ids.has(row.person_id))));
 
  const atlasVisiblePlaceKeys=new Set(atlasVisibleRecords.map(row=>atlasNormalize(row.place)));
  const visibleMapMarkers=mapMarkers.filter(place=>atlasVisiblePlaceKeys.has(atlasNormalize(place.place_name)));
@@ -384,7 +402,7 @@ const exportAtlasCsv=()=>{
  ...allPersonEvents.map(event=>({id:'person-event-'+event.id,date:event.event_date||'',type:event.event_type||'Événement personnel',place:event.event_place,people:[fullName(people.find(person=>person.id===event.person_id)||{})],personIds:[event.person_id],description:event.description})),
  ...familyEvents.map(event=>({id:'family-event-'+event.id,date:event.event_date||'',type:event.event_type||'Événement familial',place:event.event_place,people:(event.participants||[]).map(participant=>fullName(participant)),personIds:(event.participants||[]).map(participant=>participant.person_id),description:event.description})),
  ...relationships.filter(link=>link.relationship_type==='spouse').flatMap(link=>{const a=people.find(person=>person.id===link.person_id),b=people.find(person=>person.id===link.related_person_id),names=[a,b].filter(Boolean).map(fullName);return [...(link.start_date?[{id:'union-start-'+link.id,date:link.start_date,type:'Mariage / début d’union',people:names,personIds:[link.person_id,link.related_person_id],description:link.notes}]:[]),...(link.end_date?[{id:'union-end-'+link.id,date:link.end_date,type:'Divorce / fin d’union',people:names,personIds:[link.person_id,link.related_person_id],description:link.notes}]:[])];})
- ].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||a.type.localeCompare(b.type,'fr'));
+ ] .map(item=>({...item,historicalMatch:item.place?resolveHistoricalPlace(item.place,item.date):null})).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||a.type.localeCompare(b.type,'fr'));
   const timelineTypes=[...new Set(familyTimeline.map(item=>item.type))].sort((a,b)=>a.localeCompare(b,'fr'));
   const filteredTimeline=familyTimeline.filter(item=>{
    const selectedPerson=people.find(person=>person.id===Number(timelinePersonId));
