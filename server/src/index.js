@@ -165,16 +165,23 @@ app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
   const people=db.prepare('SELECT * FROM people WHERE tree_id=? ORDER BY id').all(req.params.treeId);
   const relationships=db.prepare('SELECT * FROM relationships WHERE tree_id=? ORDER BY id').all(req.params.treeId);
   const personEvents=db.prepare('SELECT * FROM person_events WHERE tree_id=? ORDER BY event_date,id').all(req.params.treeId);
-  const individualId=id=>'@I'+id+'@',familyGroups=new Map();
-  for(const rel of relationships.filter(x=>x.relationship_type==='parent'))familyGroups.set(String(rel.person_id),[...(familyGroups.get(String(rel.person_id))||[]),rel.related_person_id]);
-  const spousePairs=relationships.filter(x=>x.relationship_type==='spouse'),families=[],usedSpouses=new Set();
-  for(const [parent,children] of familyGroups){
-    const spouse=spousePairs.find(x=>x.person_id===Number(parent)||x.related_person_id===Number(parent));
-    const partners=spouse?[Number(parent),spouse.person_id===Number(parent)?spouse.related_person_id:spouse.person_id]:[Number(parent)];
-    if(spouse)usedSpouses.add(spouse.id);
-    families.push({partners,children:[...new Set(children)]});
+  const individualId=id=>'@I'+id+'@';
+  const parentByChild=new Map();
+  for(const rel of relationships.filter(x=>x.relationship_type==='parent'))parentByChild.set(rel.related_person_id,[...(parentByChild.get(rel.related_person_id)||[]),rel.person_id]);
+  const families=[],usedSpouses=new Set();
+  for(const [child,rawParents] of parentByChild){
+    const parents=[...new Set(rawParents)].sort((a,b)=>a-b);
+    if(parents.length>=2){
+      const partners=parents.slice(0,2),key=partners.join(':');
+      let family=families.find(x=>x.key===key);
+      if(!family){family={key,partners,children:[],union:spousePairs.find(x=>(x.person_id===partners[0]&&x.related_person_id===partners[1])||(x.person_id===partners[1]&&x.related_person_id===partners[0]))||null};families.push(family);}
+      family.children.push(child);if(family.union)usedSpouses.add(family.union.id);
+    }else{
+      const parent=parents[0],key='parent:'+parent;let family=families.find(x=>x.key===key);
+      if(!family){family={key,partners:[parent],children:[],union:null};families.push(family);}family.children.push(child);
+    }
   }
-  for(const rel of spousePairs.filter(x=>!usedSpouses.has(x.id)))families.push({partners:[rel.person_id,rel.related_person_id],children:[]});
+  for(const rel of spousePairs.filter(x=>!usedSpouses.has(x.id)))families.push({key:'union:'+rel.id,partners:[rel.person_id,rel.related_person_id],children:[],union:rel});
   const output=['0 HEAD','1 SOUR GENEALOGIA','2 NAME Genealogia','1 GEDC','2 VERS 5.5.1','1 CHAR UTF-8','1 NOTE Export de l’arbre '+tree.name];
   for(const p of people){
     output.push('0 '+individualId(p.id)+' INDI','1 NAME '+(p.first_name||'')+' /'+(p.last_name||'')+'/','1 SEX '+(p.gender==='male'?'M':p.gender==='female'?'F':'U'));
@@ -192,6 +199,11 @@ app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
     output.push('0 @F'+(i+1)+'@ FAM');
     if(husband)output.push('1 HUSB '+individualId(husband));
     if(wife)output.push('1 WIFE '+individualId(wife));
+    if(f.union?.start_date||f.union?.notes){
+      output.push('1 MARR',...(f.union.start_date?['2 DATE '+isoToGedcomDate(f.union.start_date)]:[]));
+      if(f.union.notes)output.push('2 NOTE '+String(f.union.notes).replace(/[\r\n]+/g,' '));
+    }
+    if(f.union?.end_date)output.push('1 DIV','2 DATE '+isoToGedcomDate(f.union.end_date));
     f.children.forEach(id=>output.push('1 CHIL '+individualId(id)));
   });
   output.push('0 TRLR');
@@ -231,10 +243,11 @@ app.post('/api/v1/trees/:treeId/gedcom/import',auth,(req,res)=>{
       }
       if(indi.pointer)idMap.set(indi.pointer,personId);
     }
-    const addRelationship=db.prepare('INSERT OR IGNORE INTO relationships(tree_id,person_id,related_person_id,relationship_type) VALUES(?,?,?,?)');
+    const addRelationship=db.prepare("INSERT INTO relationships(tree_id,person_id,related_person_id,relationship_type,start_date,end_date,notes) VALUES(?,?,?,?,?,?,?) ON CONFLICT(person_id,related_person_id,relationship_type) DO UPDATE SET start_date=COALESCE(excluded.start_date,relationships.start_date),end_date=COALESCE(excluded.end_date,relationships.end_date),notes=CASE WHEN excluded.notes<>'' THEN excluded.notes ELSE relationships.notes END");
     for(const family of families){
       const husband=idMap.get(gedValue(family,'HUSB')),wife=idMap.get(gedValue(family,'WIFE'));
-      if(husband&&wife&&husband!==wife)links+=Number(addRelationship.run(treeId,husband,wife,'spouse').changes);
+      const marriage=gedEvent(family,'MARR'),divorce=gedEvent(family,'DIV'),familyNotes=gedValue(gedChild(family,'MARR'),'NOTE')||marriage.place||'';
+      if(husband&&wife&&husband!==wife)links+=Number(addRelationship.run(treeId,husband,wife,'spouse',marriage.date,divorce.date,familyNotes).changes);
       const parents=[husband,wife].filter(Boolean);
       for(const childNode of family.children.filter(x=>x.tag==='CHIL')){
         const child=idMap.get(childNode.value);
