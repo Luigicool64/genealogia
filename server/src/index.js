@@ -265,6 +265,14 @@ const anomalyDate = value => {
   if(month<1||month>12||day<1||day>31||check.getUTCFullYear()!==year||check.getUTCMonth()!==month-1||check.getUTCDate()!==day)return null;
   return {year,month,day,ordinal:year*10000+month*100+day,precision:match[3]?'day':match[2]?'month':'year'};
 };
+const comparePartialDates = (left,right) => {
+  if(!left||!right)return null;
+  if(left.year!==right.year)return left.year<right.year?-1:1;
+  if(left.precision==='year'||right.precision==='year')return 0;
+  if(left.month!==right.month)return left.month<right.month?-1:1;
+  if(left.precision!=='day'||right.precision!=='day')return 0;
+  return left.day===right.day?0:left.day<right.day?-1:1;
+};
 app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
@@ -281,14 +289,14 @@ app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
   };
   for(const person of people){
     const birth=anomalyDate(person.birth_date),death=anomalyDate(person.death_date);
-    if(birth&&death&&birth.ordinal>death.ordinal)add('birth_after_death','error','Naissance après le décès',fullNameForAnomaly(person)+' a une date de naissance postérieure à sa date de décès.',[person.id],person.birth_date+'|'+person.death_date);
+    if(birth&&death&&comparePartialDates(birth,death)===1)add('birth_after_death','error','Naissance après le décès',fullNameForAnomaly(person)+' a une date de naissance postérieure à sa date de décès.',[person.id],person.birth_date+'|'+person.death_date);
     if(birth&&death&&birth.precision==='day'&&death.precision==='day'&&birth.ordinal===death.ordinal)add('same_birth_death_day','warning','Naissance et décès le même jour',fullNameForAnomaly(person)+' possède la même date de naissance et de décès. Vérifiez qu’il ne s’agit pas d’une date approximative.',[person.id],person.birth_date);
   }
   for(const relation of relationships){
     const person=byId.get(relation.person_id),related=byId.get(relation.related_person_id);
     if(relation.relationship_type==='parent'&&person&&related){
       const parentBirth=anomalyDate(person.birth_date),childBirth=anomalyDate(related.birth_date);
-      if(parentBirth&&childBirth&&parentBirth.ordinal>childBirth.ordinal)add('parent_born_after_child','error','Filiation chronologiquement impossible',fullNameForAnomaly(person)+' est indiqué comme parent de '+fullNameForAnomaly(related)+', mais sa naissance est postérieure à celle de l’enfant.',[person.id,related.id],person.birth_date+'|'+related.birth_date);
+      if(parentBirth&&childBirth&&comparePartialDates(parentBirth,childBirth)===1)add('parent_born_after_child','error','Filiation chronologiquement impossible',fullNameForAnomaly(person)+' est indiqué comme parent de '+fullNameForAnomaly(related)+', mais sa naissance est postérieure à celle de l’enfant.',[person.id,related.id],person.birth_date+'|'+related.birth_date);
       else if(parentBirth&&childBirth){
         const age=childBirth.year-parentBirth.year;
         if(age<12||age>80)add('unusual_parent_age','warning','Âge parental inhabituel',fullNameForAnomaly(person)+' aurait environ '+age+' ans à la naissance de '+fullNameForAnomaly(related)+'. Vérifiez les dates et la filiation.',[person.id,related.id],String(age));
@@ -296,7 +304,7 @@ app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
     }
     if(relation.relationship_type==='spouse'&&relation.start_date&&relation.end_date){
       const start=anomalyDate(relation.start_date),end=anomalyDate(relation.end_date);
-      if(start&&end&&end.ordinal<start.ordinal)add('union_end_before_start','error','Fin d’union antérieure au début', 'Une union entre '+fullNameForAnomaly(person||{})+' et '+fullNameForAnomaly(related||{})+' se termine avant sa date de début.',[relation.person_id,relation.related_person_id],relation.start_date+'|'+relation.end_date);
+      if(start&&end&&comparePartialDates(end,start)===-1)add('union_end_before_start','error','Fin d’union antérieure au début', 'Une union entre '+fullNameForAnomaly(person||{})+' et '+fullNameForAnomaly(related||{})+' se termine avant sa date de début.',[relation.person_id,relation.related_person_id],relation.start_date+'|'+relation.end_date);
     }
   }
 
@@ -320,8 +328,8 @@ app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
   for(const event of personEvents){
     const person=byId.get(event.person_id);if(!person)continue;
     const date=anomalyDate(event.event_date),birth=anomalyDate(person.birth_date),death=anomalyDate(person.death_date);
-    if(date&&birth&&date.ordinal<birth.ordinal)add('event_before_birth','error','Événement avant la naissance', 'L’événement « '+event.event_type+' » de '+fullNameForAnomaly(person)+' est daté avant sa naissance.',[person.id],event.id+'|'+event.event_date);
-    if(date&&death&&date.ordinal>death.ordinal)add('event_after_death','warning','Événement après le décès', 'L’événement « '+event.event_type+' » de '+fullNameForAnomaly(person)+' est daté après son décès.',[person.id],event.id+'|'+event.event_date);
+    if(date&&birth&&comparePartialDates(date,birth)===-1)add('event_before_birth','error','Événement avant la naissance', 'L’événement « '+event.event_type+' » de '+fullNameForAnomaly(person)+' est daté avant sa naissance.',[person.id],event.id+'|'+event.event_date);
+    if(date&&death&&comparePartialDates(date,death)===1)add('event_after_death','warning','Événement après le décès', 'L’événement « '+event.event_type+' » de '+fullNameForAnomaly(person)+' est daté après son décès.',[person.id],event.id+'|'+event.event_date);
   }
   for(const event of familyEvents){
     const date=anomalyDate(event.event_date);
@@ -329,8 +337,8 @@ app.get('/api/v1/trees/:treeId/anomalies',auth,(req,res)=>{
     for(const id of String(event.participant_ids||'').split(',').filter(Boolean).map(Number)){
       const person=byId.get(id);if(!person)continue;
       const birth=anomalyDate(person.birth_date),death=anomalyDate(person.death_date);
-      if(birth&&date.ordinal<birth.ordinal)add('family_event_before_birth','error','Événement familial avant une naissance', 'L’événement familial « '+event.event_type+' » est daté avant la naissance de '+fullNameForAnomaly(person)+'.',[person.id],event.id+'|'+event.event_date);
-      if(death&&date.ordinal>death.ordinal)add('family_event_after_death','warning','Événement familial après un décès', 'L’événement familial « '+event.event_type+' » est daté après le décès de '+fullNameForAnomaly(person)+'.',[person.id],event.id+'|'+event.event_date);
+      if(birth&&comparePartialDates(date,birth)===-1)add('family_event_before_birth','error','Événement familial avant une naissance', 'L’événement familial « '+event.event_type+' » est daté avant la naissance de '+fullNameForAnomaly(person)+'.',[person.id],event.id+'|'+event.event_date);
+      if(death&&comparePartialDates(date,death)===1)add('family_event_after_death','warning','Événement familial après un décès', 'L’événement familial « '+event.event_type+' » est daté après le décès de '+fullNameForAnomaly(person)+'.',[person.id],event.id+'|'+event.event_date);
     }
   }
   for(const citation of citations){
