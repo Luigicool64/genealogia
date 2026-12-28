@@ -106,7 +106,7 @@ const deleteArchiveDocument=async id=>{if(!active||!window.confirm('Supprimer d�
     reportWindow.document.head.insertAdjacentHTML('beforeend','<style>body{font:14px Georgia,serif;color:#28352b;margin:36px;line-height:1.55}h1,h2,h3{font-family:Arial,sans-serif;color:#314d38}h1{font-size:34px}h2{font-size:22px;border-bottom:1px solid #cbd4c8;padding-bottom:7px;margin-top:30px}h3{font-size:16px;margin:18px 0 5px}article{border-bottom:1px solid #e4e8e1;padding:10px 0;break-inside:avoid}article p{margin:4px 0}.meta,.note{font:12px Arial,sans-serif;color:#657365}.eyebrow{font:11px Arial,sans-serif;letter-spacing:2px;color:#778b70}.cover{min-height:75vh;display:flex;flex-direction:column;justify-content:center;page-break-after:always}.warning{color:#9a5349}a{overflow-wrap:anywhere}@page{margin:18mm}@media print{body{margin:0}.cover{min-height:90vh}}</style>');
     reportWindow.document.title='Rapport — '+active.name;
     reportWindow.focus();
-    reportWindow.onload=()=>reportWindow.print();
+    reportWindow.print();
   }catch(err){reportWindow.close();setError(err.message||'Impossible de préparer le rapport')}
 };
 const exportGedcom=async()=>{if(!active)return;try{setBusy(true);const response=await fetch('/api/v1/trees/'+active.id+'/gedcom/export',{headers:{Authorization:'Bearer '+localStorage.getItem('genealogia_token')}});if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.error||'Export impossible')}const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='genealogia-'+active.id+'.ged';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url)}catch(err){setError(err.message)}finally{setBusy(false)}};
