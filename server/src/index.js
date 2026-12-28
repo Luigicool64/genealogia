@@ -9,6 +9,8 @@ import db from './database.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
+
+// Le bloc de configuration JWT doit rester sur plusieurs lignes (pas de \n littéraux).
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET doit être défini en production');
 }
