@@ -47,8 +47,10 @@ export default function App(){
  const [allPersonEvents,setAllPersonEvents]=useState([]),[placeCoordinates,setPlaceCoordinates]=useState([]),[geocodingPlace,setGeocodingPlace]=useState(''),[mapMessage,setMapMessage]=useState('');
  const blankHistoricalPlace={place_name:'',place_type:'commune',country:'France',parent_place_id:'',alternate_names:'',valid_from:'',valid_to:'',notes:'',source_id:'',latitude:'',longitude:''};
  const [historicalPlaces,setHistoricalPlaces]=useState([]),[historicalPlaceDraft,setHistoricalPlaceDraft]=useState(blankHistoricalPlace),[editingHistoricalPlaceId,setEditingHistoricalPlaceId]=useState(null),[historicalPlaceSearch,setHistoricalPlaceSearch]=useState('');
+ const blankHistoricalChange={from_place_id:'',to_place_id:'',change_type:'renamed',effective_date:'',notes:'',source_id:''};
+ const [historicalPlaceChanges,setHistoricalPlaceChanges]=useState([]),[historicalChangeDraft,setHistoricalChangeDraft]=useState(blankHistoricalChange);
  const [atlasCentury,setAtlasCentury]=useState('all'),[atlasPersonId,setAtlasPersonId]=useState('all'),[atlasGeneration,setAtlasGeneration]=useState('all'),[atlasBranchId,setAtlasBranchId]=useState('all');
- const loadTree=async tree=>{if(!tree){setPeople([]);setRelationships([]);setSources([]);setFamilyEvents([]);setArchiveDocuments([]);setCitations([]);setAnomalies([]);setTreeLayout({});setAllPersonEvents([]);setPlaceCoordinates([]);setHistoricalPlaces([]);return}const [p,r,s,f,d,c,a,l,report,places,historical]=await Promise.all([api('/trees/'+tree.id+'/people'),api('/trees/'+tree.id+'/relationships'),api('/trees/'+tree.id+'/sources'),api('/trees/'+tree.id+'/family-events'),api('/trees/'+tree.id+'/archive-documents'),api('/trees/'+tree.id+'/citations'),api('/trees/'+tree.id+'/anomalies'),api('/trees/'+tree.id+'/layout'),api('/trees/'+tree.id+'/report-data'),api('/trees/'+tree.id+'/places'),api('/trees/'+tree.id+'/historical-places')]);setHistoricalPlaces(historical||[]);setPeople(p);setRelationships(r);setSources(s);setFamilyEvents(f);setArchiveDocuments(d);setCitations(c);setAnomalies(a);setTreeLayout(l.layout||{});setAllPersonEvents(report.person_events||[]);setPlaceCoordinates(places||[]);};
+ const loadTree=async tree=>{if(!tree){setPeople([]);setRelationships([]);setSources([]);setFamilyEvents([]);setArchiveDocuments([]);setCitations([]);setAnomalies([]);setTreeLayout({});setAllPersonEvents([]);setPlaceCoordinates([]);setHistoricalPlaces([]);setHistoricalPlaceChanges([]);return}const [p,r,s,f,d,c,a,l,report,places,historical,changes]=await Promise.all([api('/trees/'+tree.id+'/people'),api('/trees/'+tree.id+'/relationships'),api('/trees/'+tree.id+'/sources'),api('/trees/'+tree.id+'/family-events'),api('/trees/'+tree.id+'/archive-documents'),api('/trees/'+tree.id+'/citations'),api('/trees/'+tree.id+'/anomalies'),api('/trees/'+tree.id+'/layout'),api('/trees/'+tree.id+'/report-data'),api('/trees/'+tree.id+'/places'),api('/trees/'+tree.id+'/historical-places'),api('/trees/'+tree.id+'/historical-place-changes')]);setHistoricalPlaces(historical||[]);setHistoricalPlaceChanges(changes||[]);setPeople(p);setRelationships(r);setSources(s);setFamilyEvents(f);setArchiveDocuments(d);setCitations(c);setAnomalies(a);setTreeLayout(l.layout||{});setAllPersonEvents(report.person_events||[]);setPlaceCoordinates(places||[]);};
  const loadTrees=async preferred=>{const data=await api('/trees');setTrees(data);const chosen=data.find(t=>t.id===preferred?.id)||data[0]||null;setActive(chosen);await loadTree(chosen);};
  useEffect(()=>{if(user)loadTrees().catch(e=>setError(e.message));},[user]);
  useEffect(()=>{if(selected&&active){Promise.all([api('/trees/'+active.id+'/people/'+selected.id+'/events'),api('/trees/'+active.id+'/people/'+selected.id+'/history')]).then(([eventRows,historyRows])=>{setEvents(eventRows);setPersonHistory(historyRows)}).catch(e=>setError(e.message))}else{setEvents([]);setPersonHistory([])}},[selected,active]);
@@ -177,6 +179,21 @@ export default function App(){
  const deleteHistoricalPlace=async place=>{
   if(!active||!window.confirm('Supprimer le lieu « '+place.place_name+' » du référentiel ?'))return;
   try{await api('/trees/'+active.id+'/historical-places/'+place.id,{method:'DELETE'});setHistoricalPlaces(await api('/trees/'+active.id+'/historical-places'))}
+  catch(error){setError(error.message)}
+ };
+ const saveHistoricalPlaceChange=async event=>{
+  event.preventDefault();if(!active)return;
+  try{
+   setBusy(true);setError('');
+   const payload={...historicalChangeDraft,from_place_id:Number(historicalChangeDraft.from_place_id),to_place_id:Number(historicalChangeDraft.to_place_id),source_id:historicalChangeDraft.source_id?Number(historicalChangeDraft.source_id):null};
+   const saved=await api('/trees/'+active.id+'/historical-place-changes',{method:'POST',body:JSON.stringify(payload)});
+   setHistoricalPlaceChanges(current=>[...current,saved].sort((a,b)=>String(a.effective_date).localeCompare(String(b.effective_date))));
+   setHistoricalChangeDraft(blankHistoricalChange);
+  }catch(error){setError(error.message)}finally{setBusy(false)}
+ };
+ const deleteHistoricalPlaceChange=async change=>{
+  if(!active||!window.confirm('Supprimer cette transformation administrative ?'))return;
+  try{await api('/trees/'+active.id+'/historical-place-changes/'+change.id,{method:'DELETE'});setHistoricalPlaceChanges(current=>current.filter(item=>item.id!==change.id))}
   catch(error){setError(error.message)}
  };
  const filteredHistoricalPlaces=historicalPlaces.filter(place=>[place.place_name,place.country,place.alternate_names,place.notes,place.parent_name].join(' ').toLocaleLowerCase('fr').includes(historicalPlaceSearch.toLocaleLowerCase('fr')));
