@@ -142,8 +142,7 @@ for (const [name,definition] of [
   if (!sourceColumns.has(name)) db.exec('ALTER TABLE sources ADD COLUMN '+name+' '+definition);
 }
 
-
-CREATE TABLE IF NOT EXISTS source_citations (
+db.exec(`CREATE TABLE IF NOT EXISTS source_citations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
   person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
@@ -160,6 +159,17 @@ CREATE TABLE IF NOT EXISTS source_citations (
 );
 CREATE INDEX IF NOT EXISTS idx_source_citations_person ON source_citations(tree_id,person_id);
 CREATE INDEX IF NOT EXISTS idx_source_citations_source ON source_citations(source_id);
-CREATE INDEX IF NOT EXISTS idx_source_citations_family_event ON source_citations(family_event_id);
+CREATE INDEX IF NOT EXISTS idx_source_citations_family_event ON source_citations(family_event_id);\n`);
+
+CREATE TABLE IF NOT EXISTS genealogy_anomaly_reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tree_id INTEGER NOT NULL REFERENCES trees(id) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','resolved','dismissed')),
+  notes TEXT DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(tree_id,fingerprint)
+);
+CREATE INDEX IF NOT EXISTS idx_anomaly_reviews_tree ON genealogy_anomaly_reviews(tree_id,status);
 
 export default db;
