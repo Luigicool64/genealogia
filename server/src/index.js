@@ -573,6 +573,39 @@ app.delete('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
   if(!result.changes)return res.status(404).json({error:'Lieu introuvable'});
   res.json({message:'Lieu supprimé'});
 });
+app.get('/api/v1/trees/:treeId/historical-place-changes',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const rows=db.prepare(`SELECT change.*,source.place_name AS from_place_name,target.place_name AS to_place_name,s.title AS source_title
+    FROM historical_place_changes change
+    JOIN historical_places source ON source.id=change.from_place_id
+    JOIN historical_places target ON target.id=change.to_place_id
+    LEFT JOIN sources s ON s.id=change.source_id
+    WHERE change.tree_id=? ORDER BY change.effective_date,change.id`).all(treeId);
+  res.json(rows);
+});
+app.post('/api/v1/trees/:treeId/historical-place-changes',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const body=req.body||{},fromId=Number(body.from_place_id),toId=Number(body.to_place_id);
+  const type=['creation','abolition','merger','split','renamed','department_change','boundary_change'].includes(body.change_type)?body.change_type:'renamed';
+  const date=String(body.effective_date||'').trim().slice(0,40),notes=String(body.notes||'').trim().slice(0,5000),sourceId=body.source_id?Number(body.source_id):null;
+  if(!Number.isSafeInteger(fromId)||!Number.isSafeInteger(toId)||fromId===toId)return res.status(400).json({error:'Sélectionnez deux lieux différents'});
+  if(!date||!/(?:^|\\D)(?:1[0-9]{3}|20[0-9]{2})(?:$|\\D)/.test(date))return res.status(400).json({error:'La date doit contenir une année valide'});
+  const from=db.prepare('SELECT id FROM historical_places WHERE id=? AND tree_id=?').get(fromId,treeId),to=db.prepare('SELECT id FROM historical_places WHERE id=? AND tree_id=?').get(toId,treeId);
+  if(!from||!to)return res.status(400).json({error:'Les deux lieux doivent appartenir à cet arbre'});
+  if(sourceId&&!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,treeId))return res.status(400).json({error:'La source documentaire est invalide'});
+  const result=db.prepare('INSERT INTO historical_place_changes(tree_id,from_place_id,to_place_id,change_type,effective_date,notes,source_id) VALUES(?,?,?,?,?,?,?)').run(treeId,fromId,toId,type,date,notes,sourceId);
+  res.status(201).json(db.prepare(`SELECT change.*,source.place_name AS from_place_name,target.place_name AS to_place_name,s.title AS source_title
+    FROM historical_place_changes change JOIN historical_places source ON source.id=change.from_place_id JOIN historical_places target ON target.id=change.to_place_id LEFT JOIN sources s ON s.id=change.source_id WHERE change.id=?`).get(Number(result.lastInsertRowid)));
+});
+app.delete('/api/v1/trees/:treeId/historical-place-changes/:changeId',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId),changeId=Number(req.params.changeId);
+  if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const result=db.prepare('DELETE FROM historical_place_changes WHERE id=? AND tree_id=?').run(changeId,treeId);
+  if(!result.changes)return res.status(404).json({error:'Transformation introuvable'});
+  res.json({message:'Transformation supprimée'});
+});
 app.get('/api/v1/trees/:treeId/report-data',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
