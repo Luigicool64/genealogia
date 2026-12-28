@@ -519,3 +519,26 @@ input:focus,textarea:focus,select:focus{
 .duplicate-candidate-actions button{white-space:nowrap;font-size:11px}
 @media(max-width:850px){.duplicate-candidate{grid-template-columns:65px minmax(0,1fr)}.duplicate-candidate-actions{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.duplicate-review-panel{padding:12px}.duplicate-candidate{grid-template-columns:1fr}.duplicate-candidate-score{justify-items:start;display:flex;align-items:baseline;gap:8px}.duplicate-candidate-actions{grid-template-columns:1fr}.duplicate-review-heading{align-items:flex-start}}
+
+
+.historical-places-page{display:grid;gap:18px}
+.historical-place-form,.historical-place-directory{padding:18px;border:1px solid var(--line,#dce5d8);border-radius:13px;background:var(--surface,#fff)}
+.historical-place-form-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.historical-place-form-heading h3{margin:0;font-size:15px}
+.historical-place-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.historical-place-fields label{display:grid;gap:6px;font-size:12px;font-weight:650}
+.historical-place-fields input,.historical-place-fields select,.historical-place-fields textarea{width:100%;min-width:0;padding:10px;border:1px solid var(--line,#dce5d8);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit;font-weight:400}
+.historical-place-fields textarea{resize:vertical}
+.historical-place-notes{grid-column:1/-1}
+.historical-place-form>.heading-actions{margin-top:14px;justify-content:flex-end}
+.historical-place-directory>.toolbar{margin-bottom:13px}
+.historical-place-list{display:grid;gap:9px}
+.historical-place-card{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:13px;border:1px solid var(--line,#e3e9e1);border-radius:10px}
+.historical-place-card-main{display:grid;gap:5px;min-width:0}
+.historical-place-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.historical-place-title b{font-size:14px}
+.historical-place-title span{padding:3px 7px;border-radius:20px;background:var(--soft,#f2f5ef);font-size:10px;color:var(--muted,#718071)}
+.historical-place-card small{font-size:11px;color:var(--muted,#718071)}
+.historical-place-card p{margin:2px 0;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.historical-place-card-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}
+@media(max-width:700px){.historical-place-fields{grid-template-columns:1fr}.historical-place-notes{grid-column:auto}.historical-place-card{flex-direction:column}.historical-place-card-actions{width:100%;justify-content:flex-end}.historical-place-form,.historical-place-directory{padding:13px}}
