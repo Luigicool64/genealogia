@@ -231,6 +231,9 @@ const personColumns=new Set(db.prepare('PRAGMA table_info(people)').all().map(co
 if(!personColumns.has('second_name'))db.exec("ALTER TABLE people ADD COLUMN second_name TEXT NOT NULL DEFAULT ''");
 if(!personColumns.has('third_name'))db.exec("ALTER TABLE people ADD COLUMN third_name TEXT NOT NULL DEFAULT ''");
 if(!personColumns.has('marital_name'))db.exec("ALTER TABLE people ADD COLUMN marital_name TEXT NOT NULL DEFAULT ''");
+const historicalPlaceColumns=new Set(db.prepare('PRAGMA table_info(historical_places)').all().map(column=>column.name));
+if(!historicalPlaceColumns.has('latitude'))db.exec('ALTER TABLE historical_places ADD COLUMN latitude REAL DEFAULT NULL');
+if(!historicalPlaceColumns.has('longitude'))db.exec('ALTER TABLE historical_places ADD COLUMN longitude REAL DEFAULT NULL');
 
 export default db;
 
