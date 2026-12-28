@@ -71,8 +71,8 @@ app.post('/api/v1/trees/:treeId/people',auth,(req,res)=>{
   if(!ownsTree(req.params.treeId,req.user.id)) return res.status(404).json({error:'Arbre introuvable'});
   const p=req.body||{};
   if(!p.first_name?.trim()||!p.last_name?.trim()) return res.status(400).json({error:'Prénom et nom obligatoires'});
-  const r=db.prepare(`INSERT INTO people(tree_id,first_name,last_name,birth_date,birth_place,death_date,death_place,gender,biography,photo_url)
-    VALUES(?,?,?,?,?,?,?,?,?,?)`).run(req.params.treeId,p.first_name.trim(),p.last_name.trim(),p.birth_date||null,p.birth_place||null,p.death_date||null,p.death_place||null,p.gender||'unknown',p.biography||'',p.photo_url||null);
+  const r=db.prepare(`INSERT INTO people(tree_id,first_name,second_name,third_name,last_name,birth_date,birth_place,death_date,death_place,gender,biography,photo_url)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(req.params.treeId,p.first_name.trim(),String(p.second_name||'').trim(),String(p.third_name||'').trim(),p.last_name.trim(),p.birth_date||null,p.birth_place||null,p.death_date||null,p.death_place||null,p.gender||'unknown',p.biography||'',p.photo_url||null);
   res.status(201).json(db.prepare('SELECT * FROM people WHERE id=?').get(r.lastInsertRowid));
 });
 app.put('/api/v1/trees/:treeId/people/:personId',auth,(req,res)=>{
@@ -80,7 +80,7 @@ app.put('/api/v1/trees/:treeId/people/:personId',auth,(req,res)=>{
   const p=req.body||{};
   const existing=db.prepare('SELECT * FROM people WHERE id=? AND tree_id=?').get(req.params.personId,req.params.treeId);
   if(!existing) return res.status(404).json({error:'Personne introuvable'});
-  const fields=['first_name','last_name','birth_date','birth_place','death_date','death_place','gender','biography','photo_url'];
+  const fields=['first_name','second_name','third_name','last_name','birth_date','birth_place','death_date','death_place','gender','biography','photo_url'];
   const values=fields.map(k=>p[k]===undefined?existing[k]:p[k]);
   const changedFields=fields.filter((field,index)=>String(existing[field]??'')!==String(values[index]??''));
   const beforeData=Object.fromEntries(fields.map(field=>[field,existing[field]]));
@@ -477,7 +477,7 @@ app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
   for(const rel of spousePairs.filter(x=>!usedSpouses.has(x.id)))families.push({key:'union:'+rel.id,partners:[rel.person_id,rel.related_person_id],children:[],union:rel});
   const output=['0 HEAD','1 SOUR GENEALOGIA','2 NAME Genealogia','1 GEDC','2 VERS 5.5.1','1 CHAR UTF-8','1 NOTE Export de l’arbre '+tree.name];
   for(const p of people){
-    output.push('0 '+individualId(p.id)+' INDI','1 NAME '+(p.first_name||'')+' /'+(p.last_name||'')+'/','1 SEX '+(p.gender==='male'?'M':p.gender==='female'?'F':'U'));
+    output.push('0 '+individualId(p.id)+' INDI','1 NAME '+[p.first_name,p.second_name,p.third_name].filter(Boolean).join(' ')+' /'+(p.last_name||'')+'/','1 SEX '+(p.gender==='male'?'M':p.gender==='female'?'F':'U'));
     if(p.birth_date||p.birth_place)output.push('1 BIRT',...(p.birth_date?['2 DATE '+isoToGedcomDate(p.birth_date)]:[]),...(p.birth_place?['2 PLAC '+p.birth_place]:[]));
     if(p.death_date||p.death_place)output.push('1 DEAT',...(p.death_date?['2 DATE '+isoToGedcomDate(p.death_date)]:[]),...(p.death_place?['2 PLAC '+p.death_place]:[]));
     if(p.biography)output.push('1 NOTE '+String(p.biography).replace(/[\r\n]+/g,' '));
@@ -517,14 +517,14 @@ app.post('/api/v1/trees/:treeId/gedcom/import',auth,(req,res)=>{
     db.exec('BEGIN');
     for(const indi of individuals){
       const name=gedValue(indi,'NAME'),parts=name.match(/^(.*?)\s*\/(.*?)\/?(?:\s.*)?$/);
-      const first=(parts?.[1]||name.replaceAll('/',' ')).trim()||'Inconnu',last=(parts?.[2]||'').trim()||'Inconnu';
+      const givenNames=(parts?.[1]||name.replaceAll('/',' ')).trim().split(/\\s+/).filter(Boolean),first=givenNames[0]||'Inconnu',second=givenNames[1]||'',third=givenNames.slice(2).join(' '),last=(parts?.[2]||'').trim()||'Inconnu';
       const birth=gedEvent(indi,'BIRT'),death=gedEvent(indi,'DEAT'),sex=gedValue(indi,'SEX').toUpperCase();
       const candidate=existing.find(p=>p.first_name.toLowerCase()===first.toLowerCase()&&p.last_name.toLowerCase()===last.toLowerCase()&&(p.birth_date||null)===(birth.date||null));
       let personId;
       if(candidate){personId=candidate.id;duplicates++;}
       else{
-        const result=db.prepare('INSERT INTO people(tree_id,first_name,last_name,birth_date,birth_place,death_date,death_place,gender,biography) VALUES(?,?,?,?,?,?,?,?,?)')
-          .run(treeId,first,last,birth.date,birth.place,death.date,death.place,sex==='M'?'male':sex==='F'?'female':'unknown',gedValue(indi,'NOTE'));
+        const result=db.prepare('INSERT INTO people(tree_id,first_name,second_name,third_name,last_name,birth_date,birth_place,death_date,death_place,gender,biography) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+          .run(treeId,first,second,third,last,birth.date,birth.place,death.date,death.place,sex==='M'?'male':sex==='F'?'female':'unknown',gedValue(indi,'NOTE'));
         personId=Number(result.lastInsertRowid);created++;existing.push({id:personId,first_name:first,last_name:last,birth_date:birth.date});
       }
       
