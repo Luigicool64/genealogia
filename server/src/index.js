@@ -9,13 +9,14 @@ import db from './database.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {\n  throw new Error('JWT_SECRET doit être défini en production');\n}\nconst JWT_SECRET = process.env.JWT_SECRET || 'development-secret-change-me';
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET doit être défini en production');
+}
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
 app.use(express.json({ limit: '2mb' }));
 app.use(morgan('dev'));
 
-const asyncRoute = (fn) => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
 const auth = (req,res,next) => {
   const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
   if (!token) return res.status(401).json({ error: 'Authentification requise' });
