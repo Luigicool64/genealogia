@@ -97,7 +97,7 @@ app.post('/api/v1/trees/:treeId/people/import-csv',auth,(req,res)=>{
       const person={first_name:first,second_name:String(row.second_name||'').trim(),third_name:String(row.third_name||'').trim(),last_name:last,birth_date:String(row.birth_date||'').trim()};
       const key=duplicateKey(person);
       const duplicate=person.birth_date?existingByKey.get(key):null;
-      if(duplicate){if(row.source_id!==undefined)idMap.set(String(row.source_id),duplicate);skipped++;continue}
+      if(duplicate){if(row.source_id!==undefined)idMap.set(String(row.source_id),duplicate);pendingLinks.push({id:duplicate,row});skipped++;continue}
       const gender=['male','female','other','unknown'].includes(row.gender)?row.gender:'unknown';
       const result=insertPerson.run(treeId,first,person.second_name,person.third_name,last,String(row.marital_name||'').trim(),person.birth_date||null,row.birth_place||null,row.death_date||null,row.death_place||null,gender,row.biography||'');
       const id=Number(result.lastInsertRowid);
