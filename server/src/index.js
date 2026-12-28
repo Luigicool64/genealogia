@@ -164,6 +164,7 @@ app.get('/api/v1/trees/:treeId/gedcom/export',auth,(req,res)=>{
   const tree=db.prepare('SELECT * FROM trees WHERE id=?').get(req.params.treeId);
   const people=db.prepare('SELECT * FROM people WHERE tree_id=? ORDER BY id').all(req.params.treeId);
   const relationships=db.prepare('SELECT * FROM relationships WHERE tree_id=? ORDER BY id').all(req.params.treeId);
+  const spousePairs=relationships.filter(x=>x.relationship_type==='spouse');
   const personEvents=db.prepare('SELECT * FROM person_events WHERE tree_id=? ORDER BY event_date,id').all(req.params.treeId);
   const individualId=id=>'@I'+id+'@';
   const parentByChild=new Map();
