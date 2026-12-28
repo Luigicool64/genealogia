@@ -250,9 +250,9 @@ export default function App(){
   for(let depth=0;depth<30;depth++){
    if(seen.has(current.id))return {place:current,steps,ambiguous:true,candidates:[]};
    seen.add(current.id);
-   const before=historicalPlaceChanges.filter(change=>change.to_place_id===current.id&&year<(Number(String(change.effective_date).match(/\\b(?:1[0-9]{3}|20[0-9]{2})\\b/)?.[0])||0)).sort((a,b)=>String(b.effective_date).localeCompare(String(a.effective_date)));
+   const before=historicalPlaceChanges.filter(change=>change.to_place_id===current.id&&year<(Number(String(change.effective_date).match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/)?.[0])||0)).sort((a,b)=>String(b.effective_date).localeCompare(String(a.effective_date)));
    if(before.length===1){const previous=historicalPlaces.find(item=>item.id===before[0].from_place_id);if(previous){steps.push(before[0]);current=previous;continue;}}
-   const after=historicalPlaceChanges.filter(change=>change.from_place_id===current.id&&year>=(Number(String(change.effective_date).match(/\\b(?:1[0-9]{3}|20[0-9]{2})\\b/)?.[0])||9999));
+   const after=historicalPlaceChanges.filter(change=>change.from_place_id===current.id&&year>=(Number(String(change.effective_date).match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/)?.[0])||9999));
    if(after.length===1){const next=historicalPlaces.find(item=>item.id===after[0].to_place_id);if(next){steps.push(after[0]);current=next;continue;}}
    if(after.length>1)return {place:current,steps,ambiguous:true,candidates:after.map(change=>historicalPlaces.find(item=>item.id===change.to_place_id)).filter(Boolean)};
    break;
