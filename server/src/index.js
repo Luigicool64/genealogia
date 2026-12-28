@@ -145,7 +145,7 @@ app.get('/api/v1/trees/:treeId/family-events',auth,(req,res)=>{
   const events=db.prepare(`SELECT e.*,s.title AS source_title,s.url AS source_url,s.reference AS source_reference
     FROM family_events e LEFT JOIN sources s ON s.id=e.source_id
     WHERE e.tree_id=? ORDER BY e.event_date IS NULL,e.event_date,e.id`).all(req.params.treeId);
-  const participants=db.prepare(`SELECT fp.event_id,fp.person_id,fp.role,p.first_name,p.last_name
+  const participants=db.prepare(`SELECT fp.event_id,fp.person_id,fp.role,p.first_name,p.second_name,p.third_name,p.last_name,p.marital_name
     FROM family_event_people fp JOIN people p ON p.id=fp.person_id
     WHERE fp.event_id IN (SELECT id FROM family_events WHERE tree_id=?) ORDER BY p.last_name,p.first_name`).all(req.params.treeId);
   res.json(events.map(event=>({...event,participants:participants.filter(p=>p.event_id===event.id)})));
@@ -168,7 +168,7 @@ app.post('/api/v1/trees/:treeId/family-events',auth,(req,res)=>{
     unique.forEach(p=>add.run(result.lastInsertRowid,p.person_id,p.role));
     db.exec('COMMIT');
     const event=db.prepare('SELECT * FROM family_events WHERE id=?').get(result.lastInsertRowid);
-    const people=db.prepare('SELECT fp.person_id,fp.role,p.first_name,p.last_name FROM family_event_people fp JOIN people p ON p.id=fp.person_id WHERE fp.event_id=?').all(result.lastInsertRowid);
+    const people=db.prepare('SELECT fp.person_id,fp.role,p.first_name,p.second_name,p.third_name,p.last_name,p.marital_name FROM family_event_people fp JOIN people p ON p.id=fp.person_id WHERE fp.event_id=?').all(result.lastInsertRowid);
     res.status(201).json({...event,participants:people});
   }catch(error){db.exec('ROLLBACK');throw error;}
 });
@@ -523,6 +523,7 @@ app.post('/api/v1/trees/:treeId/gedcom/import',auth,(req,res)=>{
       const marriedNameParts=marriedNameNode?.value?.match(/\\/(.*?)\\//),maritalName=(marriedNameParts?.[1]||'').trim();
       const birth=gedEvent(indi,'BIRT'),death=gedEvent(indi,'DEAT'),sex=gedValue(indi,'SEX').toUpperCase();
       const candidate=existing.find(p=>p.first_name.toLowerCase()===first.toLowerCase()&&p.last_name.toLowerCase()===last.toLowerCase()&&(p.birth_date||null)===(birth.date||null));
+      if(candidate&&maritalName&&!candidate.marital_name){db.prepare('UPDATE people SET marital_name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(maritalName,candidate.id);candidate.marital_name=maritalName;}
       let personId;
       if(candidate){personId=candidate.id;duplicates++;}
       else{
