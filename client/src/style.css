@@ -153,3 +153,21 @@
 .portrait-checkbox{display:flex!important;align-items:center;gap:9px;padding:10px 12px;border:1px solid #dfe7dc;border-radius:9px;background:#f7f9f5}
 .portrait-checkbox input{width:auto;margin:0;accent-color:#49664e}
 @media(max-width:600px){.person-photo-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.person-photo-item>img,.photo-loading{height:125px}}
+
+
+/* Exploration des branches et calcul des liens de parenté */
+.lineage-branch{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:11px 12px;border:1px solid #e5e9e1;border-radius:10px;margin-top:8px;background:#fbfcfa}
+.lineage-branch>div{display:grid;gap:3px;flex:1;min-width:150px}
+.lineage-branch small{font-size:11px;color:#7d8879}
+.lineage-branch>.secondary{white-space:nowrap}
+.kinship-select-label{display:grid;gap:7px;margin:10px 0;color:#647260;font-size:12px;font-weight:600}
+.kinship-select-label select{width:100%;min-width:0;padding:10px 12px;border:1px solid #dfe5dc;border-radius:9px;background:#fff;color:#2d3d30;font:inherit}
+.kinship-result{display:grid;gap:4px;padding:13px;border-radius:10px;background:#f1f5ee;border:1px solid #dfe8d9;margin:10px 0}
+.kinship-result>b{font:600 16px Arial,sans-serif;color:#3e6245}
+.kinship-result>span{font-size:11px;color:#748071}
+.kinship-common{display:grid;gap:8px;padding:10px 0}
+.kinship-common>b{font-size:12px;color:#566650}
+.kinship-common>div{display:grid;gap:3px;padding:8px 10px;border-left:3px solid #b5c5ae;background:#fafbf9}
+.kinship-common>div>span{font-size:12px;font-weight:600}
+.kinship-common small{font-size:10px;color:#849080}
+@media(max-width:600px){.lineage-branch{align-items:flex-start}.lineage-branch>.secondary{width:100%}}
