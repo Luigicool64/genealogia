@@ -89,9 +89,10 @@ export default function App(){
   if(closest.depthA===0)label=closest.depthB===1?'Parent':closest.depthB===2?'Grand-parent':'Ancêtre à '+closest.depthB+' générations';
   else if(closest.depthB===0)label=closest.depthA===1?'Enfant':closest.depthA===2?'Petit-enfant':'Descendant à '+closest.depthA+' générations';
   else{
-   const degree=Math.min(closest.depthA,closest.depthB)-1,removal=Math.abs(closest.depthA-closest.depthB);
-   const names=['','cousin germain','cousin issu de germain','cousin au 3e degré','cousin au 4e degré'];
-   label=names[degree]||('cousin au '+(degree+1)+'e degré');
+   const removal=Math.abs(closest.depthA-closest.depthB),degree=Math.min(closest.depthA,closest.depthB)-2;
+   if(closest.depthA===1&&closest.depthB===1)label='Frère / sœur (parent commun)';
+   else if(degree>=0){const names=['cousin germain','cousin issu de germain','cousin au 3e degré','cousin au 4e degré'];label=names[degree]||('cousin au '+(degree+3)+'e degré');}
+   else label='Parenté collatérale';
    if(removal===1)label+=' avec une génération d’écart';
    else if(removal>1)label+=' avec '+removal+' générations d’écart';
   }
