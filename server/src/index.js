@@ -273,6 +273,34 @@ const comparePartialDates = (left,right) => {
   if(left.precision!=='day'||right.precision!=='day')return 0;
   return left.day===right.day?0:left.day<right.day?-1:1;
 };
+app.get('/api/v1/trees/:treeId/layout',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const row=db.prepare('SELECT layout_json,updated_at FROM tree_layouts WHERE tree_id=?').get(treeId);
+  let layout={};
+  if(row){try{layout=JSON.parse(row.layout_json)||{};}catch{layout={};}}
+  res.json({layout,updated_at:row?.updated_at||null});
+});
+app.put('/api/v1/trees/:treeId/layout',auth,(req,res)=>{
+  const treeId=Number(req.params.treeId);
+  if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
+  const layout=req.body?.layout;
+  if(!layout||typeof layout!=='object'||Array.isArray(layout)||Object.keys(layout).length>5000)
+    return res.status(400).json({error:'Disposition invalide'});
+  const personIds=new Set(db.prepare('SELECT id FROM people WHERE tree_id=?').all(treeId).map(row=>String(row.id)));
+  const clean={};
+  for(const [id,position] of Object.entries(layout)){
+    if(!personIds.has(id))return res.status(400).json({error:'Une personne de la disposition ne fait pas partie de cet arbre'});
+    const generation=Number(position?.generation),order=Number(position?.order);
+    if(!Number.isInteger(generation)||generation<0||generation>100||!Number.isInteger(order)||order<0||order>5000)
+      return res.status(400).json({error:'Coordonnées de disposition invalides'});
+    clean[id]={generation,order};
+  }
+  db.prepare(`INSERT INTO tree_layouts(tree_id,layout_json) VALUES(?,?)
+    ON CONFLICT(tree_id) DO UPDATE SET layout_json=excluded.layout_json,updated_at=CURRENT_TIMESTAMP`)
+    .run(treeId,JSON.stringify(clean));
+  res.json({layout:clean,updated_at:db.prepare('SELECT updated_at FROM tree_layouts WHERE tree_id=?').get(treeId).updated_at});
+});
 app.get('/api/v1/trees/:treeId/report-data',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   if(!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
