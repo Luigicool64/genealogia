@@ -576,12 +576,12 @@ app.delete('/api/v1/trees/:treeId/historical-places/:placeId',auth,(req,res)=>{
 app.get('/api/v1/trees/:treeId/historical-place-changes',auth,(req,res)=>{
   const treeId=Number(req.params.treeId);
   if(!Number.isSafeInteger(treeId)||!ownsTree(treeId,req.user.id))return res.status(404).json({error:'Arbre introuvable'});
-  const rows=db.prepare(`SELECT change.*,source.place_name AS from_place_name,target.place_name AS to_place_name,s.title AS source_title
-    FROM historical_place_changes change
-    JOIN historical_places source ON source.id=change.from_place_id
-    JOIN historical_places target ON target.id=change.to_place_id
+  const rows=db.prepare(`SELECT hpc.*,source_place.place_name AS from_place_name,target_place.place_name AS to_place_name,s.title AS source_title
+    FROM historical_place_changes hpc
+    JOIN historical_places source_place ON source_place.id=hpc.from_place_id
+    JOIN historical_places target_place ON target_place.id=hpc.to_place_id
     LEFT JOIN sources s ON s.id=change.source_id
-    WHERE change.tree_id=? ORDER BY change.effective_date,change.id`).all(treeId);
+    WHERE hpc.tree_id=? ORDER BY hpc.effective_date,hpc.id`).all(treeId);
   res.json(rows);
 });
 app.post('/api/v1/trees/:treeId/historical-place-changes',auth,(req,res)=>{
@@ -596,8 +596,8 @@ app.post('/api/v1/trees/:treeId/historical-place-changes',auth,(req,res)=>{
   if(!from||!to)return res.status(400).json({error:'Les deux lieux doivent appartenir à cet arbre'});
   if(sourceId&&!db.prepare('SELECT id FROM sources WHERE id=? AND tree_id=?').get(sourceId,treeId))return res.status(400).json({error:'La source documentaire est invalide'});
   const result=db.prepare('INSERT INTO historical_place_changes(tree_id,from_place_id,to_place_id,change_type,effective_date,notes,source_id) VALUES(?,?,?,?,?,?,?)').run(treeId,fromId,toId,type,date,notes,sourceId);
-  res.status(201).json(db.prepare(`SELECT change.*,source.place_name AS from_place_name,target.place_name AS to_place_name,s.title AS source_title
-    FROM historical_place_changes change JOIN historical_places source ON source.id=change.from_place_id JOIN historical_places target ON target.id=change.to_place_id LEFT JOIN sources s ON s.id=change.source_id WHERE change.id=?`).get(Number(result.lastInsertRowid)));
+  res.status(201).json(db.prepare(`SELECT hpc.*,source_place.place_name AS from_place_name,target_place.place_name AS to_place_name,s.title AS source_title
+    FROM historical_place_changes hpc JOIN historical_places source_place ON source_place.id=hpc.from_place_id JOIN historical_places target_place ON target_place.id=hpc.to_place_id LEFT JOIN sources s ON s.id=change.source_id WHERE change.id=?`).get(Number(result.lastInsertRowid)));
 });
 app.delete('/api/v1/trees/:treeId/historical-place-changes/:changeId',auth,(req,res)=>{
   const treeId=Number(req.params.treeId),changeId=Number(req.params.changeId);
