@@ -284,6 +284,15 @@ export default function App(){
  };
  const filtered=people.filter(p=>fullName(p).toLowerCase().includes(query.toLowerCase()));
  const familyTimeline=[
+ ...people.flatMap(person=>[
+  ...(person.birth_date?[{id:'birth-'+person.id,date:person.birth_date,type:'Naissance',place:person.birth_place,people:[fullName(person)]}]:[]),
+  ...(person.death_date?[{id:'death-'+person.id,date:person.death_date,type:'Décès',place:person.death_place,people:[fullName(person)]}]:[])
+ ]),
+ ...allPersonEvents.map(event=>({id:'person-event-'+event.id,date:event.event_date||'',type:event.event_type||'Événement personnel',place:event.event_place,people:[fullName(people.find(person=>person.id===event.person_id)||{})],description:event.description})),
+ ...familyEvents.map(event=>({id:'family-event-'+event.id,date:event.event_date||'',type:event.event_type||'Événement familial',place:event.event_place,people:(event.participants||[]).map(participant=>[participant.first_name,participant.last_name].filter(Boolean).join(' ')),description:event.description})),
+ ...relationships.filter(link=>link.relationship_type==='spouse').flatMap(link=>{const a=people.find(person=>person.id===link.person_id),b=people.find(person=>person.id===link.related_person_id),names=[a,b].filter(Boolean).map(fullName);return [...(link.start_date?[{id:'union-start-'+link.id,date:link.start_date,type:'Mariage / début d’union',people:names,description:link.notes}]:[]),...(link.end_date?[{id:'union-end-'+link.id,date:link.end_date,type:'Divorce / fin d’union',people:names,description:link.notes}]:[])];})
+ ].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||a.type.localeCompare(b.type,'fr'));
+ const familyTimeline=[
   ...people.flatMap(person=>[
    ...(person.birth_date?[{id:'birth-'+person.id,date:person.birth_date,type:'Naissance',place:person.birth_place,people:[fullName(person)]}]:[]),
    ...(person.death_date?[{id:'death-'+person.id,date:person.death_date,type:'Décès',place:person.death_place,people:[fullName(person)]}]:[])
