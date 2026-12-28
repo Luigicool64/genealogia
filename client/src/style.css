@@ -171,3 +171,10 @@
 .kinship-common>div>span{font-size:12px;font-weight:600}
 .kinship-common small{font-size:10px;color:#849080}
 @media(max-width:600px){.lineage-branch{align-items:flex-start}.lineage-branch>.secondary{width:100%}}
+
+
+.surname-lineage-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:7px;margin:10px 0}
+.surname-lineage-list button{display:grid;gap:4px;text-align:left;padding:10px 12px;border:1px solid #e3e8df;border-radius:9px;background:#fff;color:#344335;cursor:pointer}
+.surname-lineage-list button:hover{border-color:#9caf96;background:#f8faf6}
+.surname-lineage-list button b{font-size:12px}
+.surname-lineage-list button small{font-size:10px;color:#7c8878}
